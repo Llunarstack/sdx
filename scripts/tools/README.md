@@ -29,6 +29,7 @@ python -m scripts.tools help
 | `train_diffusion_dpo`, `train_kd_distill` | `training/` (advanced optimization helpers). |
 | `make_gallery`, `generate_sdx_architecture_diagram`, `architecture_themes`, `validate_config_json` | `dev/` auxiliary tooling (dispatcher-enabled). |
 | `update_project_structure`, `verify_doc_links`, `clean_repo_artifacts` | `repo/` |
+| `audio_codec_bench` | top-level: codec reconstruction bench, the gate before audio generator training (`--root DIR` of WAVs or the built-in synthetic suite; `--list` shows which neural codecs are runnable). |
 
 Equivalent module runs (also valid):
 
