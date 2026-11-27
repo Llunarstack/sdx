@@ -2489,6 +2489,25 @@ def build_sample_parser() -> argparse.ArgumentParser:
         "text_only only merges layout into the global T5 prompt.",
     )
     parser.add_argument(
+        "--blueprint-out",
+        type=str,
+        default="",
+        help="Write the scene plan (objects with counts / boxes / colours, relations, style, camera, lighting, "
+        "palette and the questions worth answering) as editable JSON. See utils/prompt/blueprint.py.",
+    )
+    parser.add_argument(
+        "--blueprint-only",
+        action="store_true",
+        help="With --blueprint-out: write the plan and exit before loading any model (no --ckpt needed).",
+    )
+    parser.add_argument(
+        "--blueprint",
+        type=str,
+        default="",
+        help="Generate from an edited blueprint JSON: its boxes and counts replace the layout solver's, removed "
+        "objects are dropped and answered questions rewrite the prompt (an explicit --box-layout still wins).",
+    )
+    parser.add_argument(
         "--no-quality-defaults",
         action="store_true",
         help="Skip the prompt-routed quality policy (config/presets.py): no soft-filled guidance, "

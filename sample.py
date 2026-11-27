@@ -30,6 +30,12 @@ if __name__ == "__main__" and any(_h in sys.argv[1:] for _h in ("-h", "--help"))
     _mod.build_sample_parser().parse_args()
     raise SystemExit(0)
 
+# ``--blueprint-only`` writes the scene plan from prompt parsers alone: no checkpoint, model or torch import.
+if __name__ == "__main__" and "--blueprint-only" in sys.argv[1:]:
+    from utils.prompt.blueprint import run_blueprint_only
+
+    raise SystemExit(run_blueprint_only(sys.argv[1:]))
+
 
 def build_sample_parser():
     from utils.generation.sample_cli_parser import build_sample_parser as _build

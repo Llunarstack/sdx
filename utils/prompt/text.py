@@ -8,9 +8,12 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from config.prompts import dedupe_tags, merge_csv_unique
+
+if TYPE_CHECKING:
+    import torch
 
 
 def split_tags(text: str) -> list[str]:
@@ -78,12 +81,8 @@ def filter_negative_by_positive(positive: str, negative: str) -> str:
     return join_tags(kept) or " "
 
 
-try:
-    import torch
-except ModuleNotFoundError as e:
-    if e.name != "torch":
-        raise
-    torch = None  # type: ignore[assignment]
+# torch is imported inside the two tensor helpers below, so prompt parsing (and ``sample.py --blueprint-only``)
+# stays import-light.
 
 
 def parse_prompt_emphasis(prompt: str) -> tuple[str, list]:
@@ -128,8 +127,8 @@ def token_weights_from_cleaned_segments(
     Return ``(max_length,)`` per-token weights using tokenizer ``offset_mapping``, or ``None``
     if the tokenizer does not support it.
     """
-    if torch is None:  # pragma: no cover (torch required for tensor ops)
-        raise ModuleNotFoundError("torch is required for token-weight tensor operations.")
+    import torch
+
     if dtype is None:
         dtype = torch.float32
     try:
@@ -184,8 +183,8 @@ def batch_encoder_token_weights(
     If offset mapping is unavailable for any row, returns ``(cleaned_captions, None)`` — caller
     should still encode *cleaned_captions* but omit ``token_weights`` in ``model_kwargs``.
     """
-    if torch is None:  # pragma: no cover (torch required for tensor ops)
-        raise ModuleNotFoundError("torch is required for token-weight tensor operations.")
+    import torch
+
     cleaned_caps: list[str] = []
     segment_lists: list[tuple[str, list]] = []
     for c in captions:
