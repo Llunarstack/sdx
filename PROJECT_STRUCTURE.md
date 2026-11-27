@@ -32,6 +32,7 @@ sdx/
 │   ├── style_genomes/
 │   │   └── explore_manifest.jsonl
 │   ├── __init__.py
+│   ├── audio_audit.py
 │   ├── audit.py
 │   ├── caption_utils.py
 │   ├── manifest_utils.py
@@ -257,6 +258,7 @@ sdx/
 │   │   ├── __main__.py
 │   │   ├── _repo_bootstrap.py
 │   │   ├── agentic.py
+│   │   ├── audio_audit.py
 │   │   ├── bench.py
 │   │   ├── book.py
 │   │   ├── captions.py
@@ -286,6 +288,7 @@ sdx/
 │   ├── __init__.py
 │   ├── conftest.py
 │   ├── test_agentic.py
+│   ├── test_audio_audit.py
 │   ├── test_book.py
 │   ├── test_data.py
 │   ├── test_detail_control.py

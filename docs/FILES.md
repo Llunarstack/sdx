@@ -62,6 +62,7 @@ End-to-end flow: **manifest/images → train.py (T5/triple + VAE/RAE + DiT + dif
 | File | Description |
 |------|-------------|
 | [data/__init__.py](../data/__init__.py) | Dataset loaders for text-to-image training. |
+| [data/audio_audit.py](../data/audio_audit.py) | Audio Genome v0: read-only per-clip audit (format, levels, clipping, BS.1770 loudness, truncated attacks/decays, onsets, near-duplicates). |
 | [data/audit.py](../data/audit.py) | Streaming audit of the training dataset (unreadable rows, modes, sizes, crops, captions, duplicates, train/val leaks). |
 | [data/caption_utils.py](../data/caption_utils.py) | Training-caption helpers: tag emphasis, person-descriptor ordering, tag front-loading, anti-blending, |
 | [data/manifest_utils.py](../data/manifest_utils.py) | Shared manifest helpers for scrape -> enrich -> train and the JSONL CLI tools. |
@@ -211,6 +212,7 @@ End-to-end flow: **manifest/images → train.py (T5/triple + VAE/RAE + DiT + dif
 | [scripts/tools/__main__.py](../scripts/tools/__main__.py) | Run any tool script under ``scripts/tools/`` by its file name:: |
 | [scripts/tools/_repo_bootstrap.py](../scripts/tools/_repo_bootstrap.py) | Ensure repo root and ``native/_experimental/python`` are on ``sys.path`` for tool scripts. |
 | [scripts/tools/agentic.py](../scripts/tools/agentic.py) | Agentic image generation and planning: generate, roles, evolve, flywheel, stills, perfect, visual-brain. |
+| [scripts/tools/audio_audit.py](../scripts/tools/audio_audit.py) | `audio_audit` CLI: Audio Genome JSONL rows plus a markdown report for a folder of clips. |
 | [scripts/tools/bench.py](../scripts/tools/bench.py) | Checkpoint benchmarks and sample.py sweeps: suite, history, prompts, seeds, gallery. |
 | [scripts/tools/book.py](../scripts/tools/book.py) | Book/comic run helpers: manifest check, prompt audit, scene split, visual-memory patch. |
 | [scripts/tools/captions.py](../scripts/tools/captions.py) | Caption tools for JSONL training manifests: normalize, hygiene, lint, and coverage reports. |
@@ -303,6 +305,7 @@ End-to-end flow: **manifest/images → train.py (T5/triple + VAE/RAE + DiT + dif
 |------|-------------|
 | [tests/conftest.py](../tests/conftest.py) |  |
 | [tests/test_agentic.py](../tests/test_agentic.py) | Tests for utils.agentic: agentic stack, perfect-gen loop, visual brain, superior stack. |
+| [tests/test_audio_audit.py](../tests/test_audio_audit.py) | Audio Genome on synthetic clips: truncated attacks/decays, clipping, duplicates, WAV parsing, BS.1770 loudness. |
 | [tests/test_book.py](../tests/test_book.py) | Tests for book challenging-content prompt fragments. |
 | [tests/test_data.py](../tests/test_data.py) | Tests for data/: T2I dataset, caption utils, manifests, reverse search. |
 | [tests/test_detail_control.py](../tests/test_detail_control.py) | Detail Daemon (`--detail-amount`): model sees a scaled timestep mid-sampling, the solver keeps the real one. |
