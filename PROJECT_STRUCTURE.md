@@ -266,6 +266,7 @@ sdx/
 │   │   ├── evals.py
 │   │   ├── generate.py
 │   │   ├── manifest.py
+│   │   ├── objects.py
 │   │   ├── prompts.py
 │   │   ├── readiness.py
 │   │   ├── README.md
@@ -333,6 +334,7 @@ sdx/
 │   │   ├── editing.py
 │   │   ├── guidance.py
 │   │   ├── inventions.py
+│   │   ├── objectspace.py
 │   │   ├── planners.py
 │   │   ├── regional.py
 │   │   ├── sample_argv.py
