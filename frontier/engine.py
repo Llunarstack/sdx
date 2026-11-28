@@ -160,7 +160,7 @@ class Contradiction:
 # (pattern_a, pattern_b, category, resolution hint)
 _CONFLICT_RULES: tuple[tuple[str, str, str, str], ...] = (
     (r"\bnoon\b|\bmidday\b", r"\bsunset\b|\bsunrise\b|\bdusk\b|\bdawn\b", "time", "pick one time of day"),
-    (r"\bnight\b|\bmidnight\b", r"\bbright\s+day\b|\bnoon\b", "time", "pick day or night"),
+    (r"\bnight\b|\bmidnight\b", r"\bbright\s+day\b|\bnoon\b|\bmidday\b", "time", "pick day or night"),
     (
         r"\bempty\b|\bdeserted\b|\bno\s+people\b|\bno\s+crowd",
         r"\bcrowd\b|\bpacked\b|\bbusy\b",

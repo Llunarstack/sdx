@@ -550,6 +550,10 @@ def compose_user_prompt(args: Any, parser: Any) -> None:
     has_prompt_file = bool(getattr(args, "prompt_file", "").strip())
     has_prompt_layout = bool(getattr(args, "prompt_layout", "").strip())
     has_cast = bool(str(getattr(args, "cast_json", "") or "").strip())
+    if str(getattr(args, "blueprint", "") or "").strip():
+        from utils.prompt.blueprint import apply_blueprint_to_args
+
+        apply_blueprint_to_args(args)  # prompt + box layout from the edited plan; a bad file stops the run
     if not (args.prompt or has_tags or has_prompt_file or has_prompt_layout or args.box_layout.strip() or has_cast):
         parser.error(
             "Provide at least one of --prompt, --prompt-file, --tags, --tags-file, --prompt-layout, --box-layout "
@@ -614,6 +618,10 @@ def compose_user_prompt(args: Any, parser: Any) -> None:
     # The prompt stack's token budget never drops these; everything added later competes for the rest.
     args._user_prompt = str(args.prompt or "")
     args._user_negative = str(getattr(args, "negative_prompt", "") or "")
+    if str(getattr(args, "blueprint_out", "") or "").strip():
+        from utils.prompt.blueprint import write_run_blueprint
+
+        print(f"Wrote blueprint: {write_run_blueprint(args)}", file=sys.stderr)
     _expand_artist_mentions(args)
 
 

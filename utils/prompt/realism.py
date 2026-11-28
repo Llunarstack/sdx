@@ -632,24 +632,7 @@ def plan_hard_prompt(prompt: str) -> HardPromptPlan:
 
     regional = len(plan.subjects) >= 2 and (plan.binding or plan.spatial or n)
     if regional or (n and len(plan.subjects) == 1 and n <= 8):
-        boxes = _solve_boxes(plan.subjects, plan.relations)
-        regions = []
-        for i, (s, box) in enumerate(zip(plan.subjects, boxes, strict=True)):
-            others = sorted({c for o in plan.subjects if o is not s for c in o.colors} - set(s.colors))
-            neg = ", ".join(f"{c} {s.noun}" for c in others)
-            if 2 <= s.count <= 8:
-                attrs = " ".join(s.colors)
-                for j, b in enumerate(_split_box(box, s.count) if len(plan.subjects) > 1 else _full_grid(s.count)):
-                    regions.append(
-                        {
-                            "id": f"{s.noun}_{j + 1}",
-                            "prompt": f"one {attrs} {s.noun}".replace("  ", " "),
-                            "box": b,
-                            "negative": neg,
-                        }
-                    )
-            else:
-                regions.append({"id": f"{s.noun}_{i + 1}", "prompt": s.phrase, "box": box, "negative": neg})
+        regions = layout_regions(plan.subjects, solve_instance_boxes(plan.subjects, plan.relations))
         plan.layout = {"mode": "hard_prompt", "anti_bleed": True, "global_prompt": text, "regions": regions}
 
     if n:
@@ -669,6 +652,39 @@ def _full_grid(n: int) -> list[list[float]]:
     from utils.generation.inventions import count_grid_boxes
 
     return count_grid_boxes(n)
+
+
+def instance_box_count(count: int) -> int:
+    """Boxes a subject gets: one per instance for 2..8, else one box for the whole subject."""
+    return count if 2 <= count <= 8 else 1
+
+
+def solve_instance_boxes(subjects: list[Subject], relations: list[tuple[int, str, int]]) -> list[list[list[float]]]:
+    """Per subject, its instance boxes: the relation solver places subjects, counted ones split their box
+    (a lone counted subject fills a full grid instead)."""
+    out = []
+    for s, box in zip(subjects, _solve_boxes(subjects, relations), strict=True):
+        if instance_box_count(s.count) > 1:
+            out.append(_split_box(box, s.count) if len(subjects) > 1 else _full_grid(s.count))
+        else:
+            out.append([box])
+    return out
+
+
+def layout_regions(subjects: list[Subject], instance_boxes: list[list[list[float]]]) -> list[dict[str, Any]]:
+    """``--box-layout`` regions: one per instance box, other subjects' colours in each region's negative."""
+    regions = []
+    for i, (s, boxes) in enumerate(zip(subjects, instance_boxes, strict=True)):
+        others = sorted({c for o in subjects if o is not s for c in o.colors} - set(s.colors))
+        neg = ", ".join(f"{c} {s.noun}" for c in others)
+        if len(boxes) > 1:
+            one = f"one {' '.join(s.colors)} {s.noun}".replace("  ", " ")
+            regions += [
+                {"id": f"{s.noun}_{j + 1}", "prompt": one, "box": b, "negative": neg} for j, b in enumerate(boxes)
+            ]
+        else:
+            regions.append({"id": f"{s.noun}_{i + 1}", "prompt": s.phrase, "box": boxes[0], "negative": neg})
+    return regions
 
 
 def apply_hard_prompts_to_args(args: Any, *, work_dir: str = "outputs/_invention") -> HardPromptPlan | None:
