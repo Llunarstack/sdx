@@ -40,7 +40,7 @@ from utils.generation.guidance import (
     rescale_guided,
     tcfg_uncond,
 )
-from utils.generation.sample_core import renoise_for_grid
+from utils.generation.sample_core import _resume_from_state, renoise_for_grid, save_step_snapshot
 
 # ---------------------------------------------------------------------------
 # Blueprint / step plan
@@ -434,6 +434,38 @@ def test_flow_resume_uses_x_init_as_the_noised_state():
         flow_solver="euler",
     )
     torch.testing.assert_close(out, x_t)
+
+
+def test_step_callback_reports_resumable_timesteps():
+    """``step_callback``'s ``(t, x_t)`` resumes the trajectory (rewind / branch) and lands on the same output."""
+
+    class Const(torch.nn.Module):  # constant velocity: Euler is exact, so any grid from (x_t, t) ends at one point
+        def forward(self, x, t, **_):
+            return torch.full_like(x, 0.5)
+
+    torch.manual_seed(0)
+    shape, calls = (1, 4, 4, 4), []
+    kw = dict(cfg_scale=1.0, device="cpu", flow_matching_sample=True, flow_solver="euler")
+    full = create_diffusion().sample_loop(
+        Const(), shape, num_inference_steps=8, step_callback=lambda *a: calls.append(a), **kw
+    )
+    assert [c[0] for c in calls] == list(range(7))
+    _, t, x_t, _ = calls[2]
+    resumed = create_diffusion().sample_loop(Const(), shape, x_init=x_t, start_timestep=t, num_inference_steps=3, **kw)
+    torch.testing.assert_close(resumed, full, atol=1e-3, rtol=0)
+
+    vp, seen = create_diffusion(), []
+    vp.sample_loop(
+        Const(),
+        shape,
+        cfg_scale=1.0,
+        device="cpu",
+        num_inference_steps=6,
+        solver="ddim",
+        scheduler="ddim",
+        step_callback=lambda i, t, x, x0: seen.append(t),
+    )
+    assert seen == vp.timesteps.tolist()[1:]
 
 
 def test_eps_scaling_keeps_more_noise():
@@ -1203,3 +1235,24 @@ def test_hires_renoise_and_refine_on_a_larger_grid(flow):
         flow_shift_ref_hw=(8, 12),
     )
     assert out.shape == (1, 4, 16, 24) and torch.isfinite(out).all()
+
+
+def test_step_snapshot_round_trips_into_resume(tmp_path):
+    from types import SimpleNamespace
+
+    from utils.generation.sample_core import InitLatents
+
+    x_t = torch.randn(2, 4, 3, 5)
+    save_step_snapshot(tmp_path, 7, 412, x_t, flow=True)
+    path = str(tmp_path / "state_0007_t0412.pt")
+    args = SimpleNamespace(init_latent="", init_image="", mask="")
+    m = SimpleNamespace(device="cpu", latent_channels=4, lat_h=3, lat_w=5)
+    init = _resume_from_state(path, args, m, InitLatents(flow=True, num_timesteps=1000), num_gen=3)
+    assert init.start_timestep == 412 and init.x_init.shape == (3, 4, 3, 5)
+    torch.testing.assert_close(init.x_init[2], x_t[0])
+    with pytest.raises(ValueError, match="sampler"):
+        _resume_from_state(path, args, m, InitLatents(flow=False, num_timesteps=1000), num_gen=1)
+    with pytest.raises(ValueError, match="width"):
+        _resume_from_state(
+            path, args, SimpleNamespace(**{**vars(m), "lat_w": 6}), InitLatents(flow=True, num_timesteps=1000), 1
+        )

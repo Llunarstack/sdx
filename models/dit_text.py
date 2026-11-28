@@ -938,6 +938,11 @@ def DiT_B_2_Text(**kwargs):
     return DiT_Text(depth=12, hidden_size=768, patch_size=2, num_heads=12, **kwargs)
 
 
+def DiT_S_2_Text(**kwargs):
+    """~41M-param trunk (with T5-XXL text) for proving the recipe learns on one consumer GPU before renting bigger hardware."""
+    return DiT_Text(depth=12, hidden_size=384, patch_size=2, num_heads=6, **kwargs)
+
+
 def DiT_P_2_Text(**kwargs):
     return DiT_Predecessor_Text(depth=32, hidden_size=1280, patch_size=2, num_heads=20, **kwargs)
 
@@ -958,6 +963,7 @@ DiT_models_text = {
     "DiT-XL/2-Text": DiT_XL_2_Text,
     "DiT-L/2-Text": DiT_L_2_Text,
     "DiT-B/2-Text": DiT_B_2_Text,
+    "DiT-S/2-Text": DiT_S_2_Text,
     "DiT-P/2-Text": DiT_P_2_Text,
     "DiT-P-L/2-Text": DiT_P_L_2_Text,
     "DiT-Supreme/2-Text": DiT_Supreme_2_Text,

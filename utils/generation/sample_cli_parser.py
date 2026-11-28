@@ -291,6 +291,21 @@ def build_sample_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--strength", type=float, default=0.75, help="Img2img strength 0-1")
     parser.add_argument("--init-latent", type=str, default="", help="Start from saved latent .pt (from-z)")
+    parser.add_argument(
+        "--step-dir",
+        type=str,
+        default="",
+        help="Every --preview-every solver steps, write preview_NNNN.png (decoded x0 prediction) and a resumable "
+        "state_NNNN_tTTTT.pt (noisy latent at timestep TTTT) for the first image here: live preview / rewind / branch.",
+    )
+    parser.add_argument("--preview-every", type=int, default=1, help="With --step-dir: steps between snapshots.")
+    parser.add_argument(
+        "--resume-state",
+        type=str,
+        default="",
+        help="Continue from a --step-dir state_*.pt (rewind / branch): change prompt, CFG, seed or solver and "
+        "--steps re-spaces over the remaining noise range. Same size and sampler family (VP / flow) as the source.",
+    )
     parser.add_argument("--mask", type=str, default="", help="Inpainting: path to mask (white=inpaint)")
     parser.add_argument(
         "--outpaint",

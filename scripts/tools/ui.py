@@ -4,6 +4,10 @@
 
 One generation at a time; its log streams to the page. Results and the history strip come from the output
 folder (one ``<run>.json`` settings record per run, written next to the images).
+
+Live preview / rewind / branch: each run passes ``--step-dir <run>_steps`` so sample.py writes a decoded preview
+and a resumable noisy-latent state every few steps. The page shows them as they land; clicking one starts the
+next generation from that state (``--resume-state``) with whatever prompt / CFG / seed is in the form.
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ import argparse
 import json
 import math
 import os
+import re
 import secrets
 import shlex
 import subprocess
@@ -48,7 +53,12 @@ RESERVED_FLAGS = (
     "--save-character-session",
     "--export-comfy-workflow",
     "--face-restore-shell",
+    "--step-dir",
+    "--preview-every",
+    "--resume-state",
 )
+RUN_ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
+STEP_FILE = re.compile(r"preview_(\d{4})\.png|state_(\d{4})_t(\d{4})\.pt")
 
 
 def preset_names() -> list[str]:
@@ -120,7 +130,41 @@ def build_argv(form: dict, out_dir: Path, run_id: str, command: list[str]) -> tu
     if extra_args:
         argv += extra_args
         settings["extra"] = extra
+    every = _number("preview_every", text("preview_every", 8) or "0", int, 0, 50)
+    if every:
+        argv += [f"--step-dir={out_dir / f'{run_id}_steps'}", "--preview-every", str(every)]
+        settings["preview_every"] = every
+    branch_run, branch_state = text("branch_run", 64), text("branch_state", 64)
+    if branch_run or branch_state:
+        state = step_file(out_dir, branch_run, branch_state)
+        if state is None or state.suffix != ".pt":
+            raise ValueError("branch point not found (its run folder may have been deleted)")
+        argv.append(f"--resume-state={state}")
+        settings["branch_of"] = f"{branch_run}/{branch_state}"
     return argv, settings
+
+
+def step_file(out_dir: Path, run_id: str, name: str) -> Path | None:
+    """A ``preview_*.png`` / ``state_*.pt`` inside ``<out_dir>/<run_id>_steps``, else None (names are pattern-checked)."""
+    if not (RUN_ID.fullmatch(run_id or "") and STEP_FILE.fullmatch(name or "")):
+        return None
+    p = out_dir.resolve() / f"{run_id}_steps" / name
+    return p if p.is_file() else None
+
+
+def steps_for(out_dir: Path, run_id: str) -> list[dict]:
+    """The run's snapshots in order: ``{"k", "t", "preview", "state"}`` (a preview without a state is skipped)."""
+    if not RUN_ID.fullmatch(run_id or ""):
+        return []
+    d = out_dir / f"{run_id}_steps"
+    previews = {p.name[8:12] for p in d.glob("preview_*.png")}
+    out = []
+    for p in sorted(d.glob("state_*.pt")):
+        m = STEP_FILE.fullmatch(p.name)
+        if m and m.group(2) in previews:
+            k = m.group(2)
+            out.append({"k": int(k), "t": int(m.group(3)), "preview": f"preview_{k}.png", "state": p.name})
+    return out
 
 
 def safe_file(out_dir: Path, name: str) -> Path | None:
@@ -272,6 +316,13 @@ def make_handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
                 return self._json(200, runner.state(since))
             if url.path == "/api/history":
                 return self._json(200, history(runner.out_dir))
+            if url.path == "/api/steps":
+                return self._json(200, steps_for(runner.out_dir, parse_qs(url.query).get("run", [""])[0]))
+            if url.path.startswith("/steps/"):
+                run_id, _, name = url.path[len("/steps/") :].partition("/")
+                p = step_file(runner.out_dir, run_id, unquote(name))
+                if p is not None and p.suffix == ".png":
+                    return self._send(200, p.read_bytes(), "image/png")
             if url.path.startswith("/files/"):
                 p = safe_file(runner.out_dir, url.path[len("/files/") :])
                 if p is not None:
@@ -374,6 +425,12 @@ h2 { font-size: 14px; margin: 18px 0 8px; }
 #history { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
 #history button { flex: 0 0 auto; padding: 0; width: 96px; height: 96px; overflow: hidden; }
 #history img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#steps { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+#steps button { flex: 0 0 auto; padding: 0; width: 72px; height: 72px; overflow: hidden; }
+#steps img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#steps:empty::after { content: "Previews appear here while a run with live preview is generating."; font-size: 12px; color: var(--muted); }
+.branch { margin-top: 12px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 7px; font-size: 13px; }
+.branch button { margin-top: 6px; padding: 4px 10px; }
 .hint { font-size: 12px; color: var(--muted); }
 </style>
 </head>
@@ -405,6 +462,14 @@ h2 { font-size: 14px; margin: 18px 0 8px; }
   <label for="extra">Extra args</label>
   <input id="extra" name="extra" placeholder="--solver unipc --scheduler ays_dit">
   <div class="hint">Passed to sample.py as-is (shell-style quoting; use / or quotes for Windows paths).</div>
+  <label for="preview_every">Live preview every N steps</label>
+  <input id="preview_every" name="preview_every" type="number" min="0" max="50" value="2">
+  <div class="hint">0 turns it off. Every preview is also a point you can branch from.</div>
+  <input type="hidden" id="branch_run" name="branch_run"><input type="hidden" id="branch_state" name="branch_state">
+  <div id="branch" class="branch" hidden><span id="branch_text"></span>
+    <div class="hint">The default solver is deterministic, so only prompt / CFG changes alter the result; add
+      <code>--solver dpmpp_2m_sde</code> to Extra args to get seed variations.</div>
+    <button type="button" id="unbranch">Start from noise instead</button></div>
   <button class="primary" id="go" type="submit">Generate</button>
 </form>
 </section>
@@ -413,13 +478,15 @@ h2 { font-size: 14px; margin: 18px 0 8px; }
   <pre id="log" aria-live="polite"></pre>
   <div id="results"></div>
   <div id="settings"></div>
+  <h2>Steps <span class="hint">(click one to rewind / branch from it)</span></h2>
+  <div id="steps"></div>
   <h2>History</h2>
   <div id="history"></div>
 </section>
 </main>
 <script>
 const PRESETS = __PRESETS__;
-const KEEP = ["ckpt", "prompt", "negative", "preset", "width", "height", "steps", "cfg", "num", "detail_amount", "extra"];
+const KEEP = ["ckpt", "prompt", "negative", "preset", "width", "height", "steps", "cfg", "num", "detail_amount", "extra", "preview_every"];
 const $ = (id) => document.getElementById(id);
 const form = $("f"), log = $("log");
 let since = 0, runs = [];
@@ -432,12 +499,45 @@ try {
 
 function status(msg, bad) { $("status").textContent = msg; $("status").className = bad ? "bad" : ""; }
 const fileUrl = (name) => "/files/" + encodeURIComponent(name);
+const stepUrl = (run, name) => "/steps/" + run + "/" + encodeURIComponent(name);
+
+async function loadSteps(runId, live) {
+  const list = runId ? await (await fetch("/api/steps?run=" + encodeURIComponent(runId))).json() : [];
+  const strip = $("steps");
+  strip.replaceChildren();
+  for (const s of list) {
+    const b = document.createElement("button"), img = document.createElement("img");
+    b.type = "button"; b.title = "step " + s.k + " (t=" + s.t + "): branch from here";
+    img.src = stepUrl(runId, s.preview); img.alt = "step " + s.k; img.loading = "lazy"; b.append(img);
+    b.onclick = () => branchFrom(runId, s);
+    strip.append(b);
+  }
+  if (live && list.length) {
+    const img = document.createElement("img");
+    img.src = stepUrl(runId, list.at(-1).preview); img.alt = "live preview, step " + list.at(-1).k;
+    $("results").replaceChildren(img);
+  }
+}
+
+function branchFrom(runId, s) {
+  const run = runs.find((r) => r.run_id === runId);
+  if (run) for (const k of ["prompt", "negative", "cfg", "steps"]) {
+    if (form.elements[k]) form.elements[k].value = run.settings[k] ?? "";
+  }
+  $("branch_run").value = runId; $("branch_state").value = s.state;
+  $("branch_text").textContent = "Branching from step " + s.k + " (t=" + s.t + ") of " + runId
+    + ". Edit the prompt or CFG, then Generate; every Generate starts again from this point.";
+  $("branch").hidden = false;
+}
+
+$("unbranch").onclick = () => { $("branch_run").value = ""; $("branch_state").value = ""; $("branch").hidden = true; };
 
 function show(run) {
   const box = $("results");
   box.replaceChildren();
   $("settings").textContent = "";
-  if (!run) return;
+  if (!run) { $("steps").replaceChildren(); return; }
+  loadSteps(run.run_id, false);
   for (const name of run.images) {
     const a = document.createElement("a"), img = document.createElement("img");
     a.href = fileUrl(name); a.target = "_blank"; img.src = fileUrl(name); img.alt = run.settings.prompt;
@@ -454,7 +554,9 @@ async function loadHistory() {
   strip.replaceChildren();
   for (const run of runs) {
     const b = document.createElement("button");
-    b.type = "button"; b.title = run.settings.prompt + " (seed " + run.settings.seed + ")";
+    b.type = "button";
+    b.title = run.settings.prompt + " (seed " + run.settings.seed + ")"
+      + (run.settings.branch_of ? " - branch of " + run.settings.branch_of : "");
     if (run.images.length) {
       const img = document.createElement("img");
       img.src = fileUrl(run.images[0]); img.alt = ""; img.loading = "lazy"; b.append(img);
@@ -475,6 +577,7 @@ async function poll() {
   if (st.running) {
     status("Generating... " + (st.lines.at(-1) || ""));
     $("go").disabled = true;
+    await loadSteps(st.run_id, true);
     setTimeout(poll, 700);
     return;
   }

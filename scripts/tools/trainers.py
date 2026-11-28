@@ -1271,6 +1271,59 @@ def _precompute_latents_main(argv: list[str]) -> int:
     return 0
 
 
+def _precompute_text_cache_main(argv: list[str]) -> int:
+    """Encode every training caption with frozen T5 once, so train.py --text-cache-dir never loads T5.
+
+    Takes the train.py arguments you will train with (incl. --text-cache-dir): captions go through the same
+    dataset pipeline training uses, so the cache keys match. T5 runs in bf16 on CUDA (T5-XXL fits in 16 GB)."""
+    if argv[:1] in (["-h"], ["--help"]):
+        print(
+            f"usage: {_PROG} precompute-text-cache <train.py args> --text-cache-dir DIR\n\n"
+            f"{_precompute_text_cache_main.__doc__}"
+        )
+        return 0
+    import training.loop as train_mod
+    from training.cli import apply_book_train_preset_to_args, build_train_arg_parser, build_train_config_from_args
+    from utils.modeling.encoders import encode_text
+    from utils.modeling.text_cache import TRAIN_MAX_LENGTH, text_cache_conflicts, write_text_cache
+
+    args = build_train_arg_parser().parse_args(argv)
+    apply_book_train_preset_to_args(args)
+    cfg = build_train_config_from_args(args)
+    if not cfg.text_cache_dir:
+        print("error: pass --text-cache-dir DIR", file=sys.stderr)
+        return 2
+    conflicts = text_cache_conflicts(cfg)
+    if conflicts:
+        print(f"error: a text cache can't cover: {', '.join(conflicts)}", file=sys.stderr)
+        return 2
+
+    manifest = cfg.manifest_jsonl
+    dataset = train_mod.build_train_dataset(
+        cfg, manifest or cfg.data_path, data_root=cfg.data_path if manifest else None, latent_dir=None, res_buckets=[]
+    )
+    # "" is the uncond caption dropout swaps in (and the empty negative); the preview prompt feeds log_sample_image.
+    captions = ["", str(getattr(cfg, "log_images_prompt", "a photo of a cat"))]
+    want_style = int(getattr(cfg, "style_embed_dim", 0) or 0) > 0
+    for i in range(len(dataset)):
+        captions.extend(dataset.caption_pair(i))
+        if want_style:
+            captions.append(dataset.style_text(i))
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    dtype = torch.bfloat16 if cfg.use_bf16 else torch.float32
+    tokenizer, text_encoder = train_mod.load_t5(cfg, device, dtype=dtype if device.type == "cuda" else None)
+
+    def _enc(caps: list[str]) -> torch.Tensor:
+        return encode_text(caps, tokenizer, text_encoder, device, max_length=TRAIN_MAX_LENGTH, dtype=dtype)
+
+    done, skipped = write_text_cache(captions, cfg.text_cache_dir, _enc, text_encoder=cfg.text_encoder)
+    print(
+        f"Done. Encoded {done} captions ({skipped} already cached). Train with: --text-cache-dir {cfg.text_cache_dir}"
+    )
+    return 0
+
+
 # --- train.py wrapper ----------------------------------------------------------------------------------------------
 
 
@@ -1296,6 +1349,7 @@ COMMANDS = {
     "style-lora-oneshot": _style_lora_oneshot_main,
     "video": _video_main,
     "precompute-latents": _precompute_latents_main,
+    "precompute-text-cache": _precompute_text_cache_main,
     "expandable-train": _expandable_train_main,
 }
 

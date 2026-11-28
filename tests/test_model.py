@@ -435,7 +435,7 @@ def test_load_autoencoder_reads_latent_space_and_applies_shift(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "name", ["DiT-B/2-Text", "DiT-P/2-Text", "DiT-Supreme/2-Text", "SuperiorViT-S/2", "HybridDiT-S/2"]
+    "name", ["DiT-B/2-Text", "DiT-S/2-Text", "DiT-P/2-Text", "DiT-Supreme/2-Text", "SuperiorViT-S/2", "HybridDiT-S/2"]
 )
 def test_every_model_family_trains_on_16_channel_latents(name):
     from types import SimpleNamespace

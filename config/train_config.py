@@ -299,6 +299,7 @@ class TrainConfig:
     # Reproducibility
     deterministic: bool = False
     latent_cache_dir: str | None = None  # precomputed latents for faster training
+    text_cache_dir: str | None = None  # precomputed T5 embeddings (precompute_text_cache); T5 never loaded
 
     # Host throughput (CUDA / CPU)
     cudnn_benchmark: bool = True  # ignored when deterministic=True

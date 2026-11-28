@@ -25,6 +25,7 @@ from utils.generation.sample_core import (
     load_models,
     prepare_init_latents,
     renoise_for_grid,
+    save_step_snapshot,
 )
 from utils.generation.sample_prompt import build_prompt_plan, compose_prompt_additions, compose_user_prompt
 from utils.generation.tiled import maybe_tiled
@@ -803,6 +804,10 @@ class Sampler:
             **holy,
             **_guidance_stack_kwargs(args),
         )
+        step_dir = str(getattr(args, "step_dir", "") or "")
+        if step_dir:
+            every = max(1, int(getattr(args, "preview_every", 1) or 1))
+            self.common["step_callback"] = self._step_saver(Path(step_dir), every)
         # Trajectories that start from noise (or an img2img start) use the user's schedule and SAG / CLIP monitor.
         self.trajectory = dict(
             scheduler=getattr(args, "scheduler", "ays_dit"),
@@ -817,6 +822,21 @@ class Sampler:
             ada_early_exit_patience=int(getattr(args, "ada_exit_patience", 0)) if early_exit else 0,
             ada_early_exit_min_steps=int(getattr(args, "ada_exit_min_steps", 0)),
         )
+
+    def _step_saver(self, step_dir: Path, every: int):
+        """``--step-dir`` callback. Snapshots are numbered across every pass of the run (beam, hires), and each
+        records its own timestep, so any of them resumes with ``--resume-state``."""
+        count = [0]
+
+        def on_step(i: int, t: int, x_t: torch.Tensor, x0: torch.Tensor) -> None:
+            if (i + 1) % every:
+                return
+            count[0] += 1
+            img = to_rgb_u8(self.m.decode_unit(x0[:1]))[0]
+            require_image_allowed([img], sexual=self.c.sexual)  # previews are served too: same gate as finals
+            save_step_snapshot(step_dir, count[0], t, x_t, bool(self.init.flow), Image.fromarray(img))
+
+        return on_step
 
     def _clip_monitor_kwargs(self) -> dict:
         """``--clip-monitor-every``: mid-loop CLIP cosine check that boosts CFG (and optionally rewinds) when low."""

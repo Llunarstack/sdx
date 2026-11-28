@@ -1821,6 +1821,35 @@ def _noise_to(diffusion: Any, z0: torch.Tensor, t_start: int, num_timesteps: int
     return diffusion.q_sample(z0, torch.tensor([t_start], device=z0.device).expand(z0.shape[0]))
 
 
+def _resume_from_state(path: str, args: Any, m: Any, init: InitLatents, num_gen: int) -> InitLatents:
+    """``--resume-state``: start from a ``--step-dir`` snapshot's noisy latent at its own timestep (no re-noising)."""
+    if args.init_latent or args.init_image or args.mask:
+        raise ValueError("--resume-state cannot be combined with --init-latent / --init-image / --mask")
+    st = torch.load(path, map_location=m.device, weights_only=True)
+    x_t = st["x_t"].to(device=m.device, dtype=torch.float32)
+    if bool(st["flow"]) != init.flow:
+        src = "flow" if st["flow"] else "VP"
+        raise ValueError(f"--resume-state {path} was saved by the {src} sampler; this run uses the other one")
+    if tuple(x_t.shape[1:]) != (m.latent_channels, m.lat_h, m.lat_w):
+        raise ValueError(
+            f"--resume-state latent {tuple(x_t.shape[1:])} != this run's {(m.latent_channels, m.lat_h, m.lat_w)}; "
+            "use the source run's width / height"
+        )
+    init.x_init = x_t[:1].expand(num_gen, -1, -1, -1).contiguous()
+    init.start_timestep = int(st["t"])
+    print(f"Resume: {path} at t={init.start_timestep}")
+    return init
+
+
+def save_step_snapshot(step_dir: Path, k: int, t: int, x_t: torch.Tensor, flow: bool, preview: Any = None) -> None:
+    """One ``--step-dir`` snapshot of the first image: ``state_KKKK_tTTTT.pt`` (+ ``preview_KKKK.png``)."""
+    step_dir.mkdir(parents=True, exist_ok=True)
+    state = {"x_t": x_t[:1].detach().cpu().clone(), "t": int(t), "flow": bool(flow)}
+    torch.save(state, step_dir / f"state_{k:04d}_t{int(t):04d}.pt")
+    if preview is not None:
+        preview.save(step_dir / f"preview_{k:04d}.png")
+
+
 def prepare_init_latents(args: Any, m: Any, num_gen: int) -> InitLatents:
     """``--init-latent`` (from-z), ``--init-image`` (img2img) and ``--mask`` (inpaint) starting latents."""
     _auto_init_from_dissection(args, m)
@@ -1835,6 +1864,8 @@ def prepare_init_latents(args: Any, m: Any, num_gen: int) -> InitLatents:
         )
         flow = False
     init = InitLatents(flow=flow, num_timesteps=num_timesteps)
+    if getattr(args, "resume_state", ""):
+        return _resume_from_state(args.resume_state, args, m, init, num_gen)
     if not (args.init_latent or args.init_image):
         return init
     t_start = min(max(1, int(args.strength * num_timesteps)), num_timesteps - 1)

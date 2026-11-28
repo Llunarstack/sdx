@@ -53,6 +53,7 @@ _ALIASES = {
     "train_style_lora_oneshot": "trainers style-lora-oneshot",
     "train_video": "trainers video",
     "precompute_latents": "trainers precompute-latents",
+    "precompute_text_cache": "trainers precompute-text-cache",
     "train_with_expandable_segments": "trainers expandable-train",
     "ckpt_info": "ckpt info",
     "vit_inspect": "ckpt vit-inspect",

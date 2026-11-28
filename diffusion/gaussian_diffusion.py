@@ -638,6 +638,7 @@ class GaussianDiffusion:
         attention_layout_plan=None,
         inference_amp: bool = False,
         inference_amp_dtype: torch.dtype | None = None,
+        step_callback: Callable[[int, int, torch.Tensor, torch.Tensor], None] | None = None,
     ):
         """
         Sampling loop with CFG for VP diffusion (returns the final x0 prediction) or, with
@@ -678,6 +679,8 @@ class GaussianDiffusion:
 
         ``x_init`` with ``start_timestep`` is the already-noised latent at that timestep (img2img).
         ``return_intermediate_state`` (VP): return ``(x_t, x0_pred, t_next)`` to resume with ``x_init=x_t``.
+        ``step_callback(i, t, x_t, x0_pred)`` runs after every solver step except the last; ``x_t`` sits at integer
+        timestep ``t``, so ``x_init=x_t, start_timestep=t`` resumes from it (live preview, rewind, branching).
         """
         model_kwargs_cond = model_kwargs_cond or {}
         model_kwargs_uncond = model_kwargs_uncond or {}
@@ -1029,7 +1032,14 @@ class GaussianDiffusion:
                     stop = exit_streak[0] >= int(ada_early_exit_patience)
             return x_new, stop
 
-        loop_kw = dict(predict=predict, refine_x0=refine_x0, solver=sol, eta_at=eta_at, after_step=after_step)
+        loop_kw = dict(
+            predict=predict,
+            refine_x0=refine_x0,
+            solver=sol,
+            eta_at=eta_at,
+            after_step=after_step,
+            on_step=step_callback,
+        )
         if flow:
             out = self._flow_loop(x, grid, **loop_kw)
         else:
@@ -1051,7 +1061,7 @@ class GaussianDiffusion:
             return x_t, out, int(t_next)
         return out
 
-    def _vp_loop(self, x, timesteps, *, predict, refine_x0, solver, eta_at, after_step, inpaint, karras_rho):
+    def _vp_loop(self, x, timesteps, *, predict, refine_x0, solver, eta_at, after_step, inpaint, karras_rho, on_step):
         """VP sampling over discrete ``timesteps``; returns ``(x_t, x0_pred, t_next)``."""
         from diffusion.solvers import (
             ApexController,
@@ -1139,13 +1149,15 @@ class GaussianDiffusion:
             if inpaint is not None:
                 mask, x0_known, noise_known = inpaint
                 x = mask * x + (1.0 - mask) * self.q_sample(x0_known, t_next, noise=noise_known)
+            if on_step is not None:
+                on_step(i, t_next_val, x, x0)
             if stop:
                 break
         if inpaint is not None:
             x0 = inpaint[0] * x0 + (1.0 - inpaint[0]) * inpaint[1]
         return x, x0, t_next_val
 
-    def _flow_loop(self, x, grid, *, predict, refine_x0, solver, eta_at, after_step):
+    def _flow_loop(self, x, grid, *, predict, refine_x0, solver, eta_at, after_step, on_step):
         """Rectified-flow sampling over the s-grid (``grid[0]`` -> 0); returns the latent at s=0."""
         from diffusion.solvers import ApexController, SolverState, flow_apex_update, flow_dpmpp_2m_update
 
@@ -1187,6 +1199,8 @@ class GaussianDiffusion:
                 # Euler, and Heun's last step: EDM (Alg. 2) skips the correction when sigma_next = 0.
                 x = x + ds * v
             x, stop = after_step(i, x_prev, x, x0)
+            if on_step is not None and i + 1 < n:
+                on_step(i, max(0, min(T - 1, round(s_n * (T - 1)))), x, x0)
             if stop:
                 return x0
         return x

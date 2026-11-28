@@ -313,6 +313,7 @@ def build_rig(cfg, work: Path, *, real_model: bool, n_samples: int, device: str 
     tcfg.vae_model = str(work / "tiny_vae")
     tcfg.results_dir, tcfg.resume, tcfg.init_from = str(work / "results"), None, None
     tcfg.latent_cache_dir, tcfg.resolution_buckets, tcfg.use_compile = None, [], False
+    tcfg.text_cache_dir = None  # the rig runs its own tiny T5
     for name, off in (("text_encoder_mode", "t5"), ("autoencoder_type", "kl")):
         if str(getattr(tcfg, name, off)) != off:
             notes.append(f"{name}={getattr(tcfg, name)} not exercised (tiny rig uses {off})")

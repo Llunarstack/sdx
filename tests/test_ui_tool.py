@@ -105,6 +105,36 @@ def test_extra_rejects_external_paths_and_commands(tmp_path, ckpt, flag):
         ui.build_argv({"ckpt": ckpt, "prompt": "ok", "extra": f"{flag}=outside"}, tmp_path, "r", ["py"])
 
 
+def test_live_preview_and_branch_argv(tmp_path, ckpt):
+    src = "20260101-120000-ab12"
+    steps = tmp_path / f"{src}_steps"
+    steps.mkdir()
+    (steps / "state_0002_t0500.pt").write_bytes(b"s")
+    (steps / "preview_0002.png").write_bytes(b"p")
+    (steps / "state_0003_t0250.pt").write_bytes(b"s")  # preview not written yet: still in flight, not listed
+    form = {"ckpt": ckpt, "prompt": "x", "preview_every": "3", "branch_run": src, "branch_state": "state_0002_t0500.pt"}
+    argv, settings = ui.build_argv(form, tmp_path, "new", ["py"])
+    assert f"--step-dir={tmp_path / 'new_steps'}" in argv
+    assert argv[argv.index("--preview-every") + 1] == "3"
+    assert f"--resume-state={(steps / 'state_0002_t0500.pt').resolve()}" in argv
+    assert settings["branch_of"] == f"{src}/state_0002_t0500.pt"
+    assert ui.steps_for(tmp_path, src) == [
+        {"k": 2, "t": 500, "preview": "preview_0002.png", "state": "state_0002_t0500.pt"}
+    ]
+    bad = [
+        ("../x", "state_0002_t0500.pt"),
+        (src, "../../best.pt"),
+        (src, "preview_0002.png"),
+        (src, "state_0009_t0001.pt"),
+    ]
+    for run, name in bad:
+        with pytest.raises(ValueError):
+            ui.build_argv({**form, "branch_run": run, "branch_state": name}, tmp_path, "new", ["py"])
+    for flag in ("--step-dir", "--resume-state", "--preview-every"):
+        with pytest.raises(ValueError):
+            ui.build_argv({"ckpt": ckpt, "prompt": "x", "extra": f"{flag}=elsewhere"}, tmp_path, "r", ["py"])
+
+
 def test_safe_file_rejects_traversal(tmp_path):
     out = tmp_path / "out"
     out.mkdir()

@@ -613,6 +613,13 @@ def build_train_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--latent-cache-dir", type=str, default=None, help="Use precomputed latents for faster training"
     )
+    parser.add_argument(
+        "--text-cache-dir",
+        type=str,
+        default=None,
+        help="Use precomputed T5 caption embeddings (python -m scripts.tools precompute_text_cache); "
+        "T5 is never loaded, saving ~10 GB VRAM for T5-XXL.",
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--caption-dropout-prob",
@@ -1103,6 +1110,7 @@ def build_train_config_from_args(args) -> TrainConfig:
         torch_cpu_num_threads=int(getattr(args, "cpu_threads", 0) or 0),
         torch_cpu_num_interop_threads=int(getattr(args, "cpu_interop_threads", 0) or 0),
         latent_cache_dir=args.latent_cache_dir,
+        text_cache_dir=args.text_cache_dir,
         caption_dropout_prob=float(getattr(args, "caption_dropout_prob", 0.1)),
         caption_dropout_schedule=parse_caption_dropout_schedule(getattr(args, "caption_dropout_schedule", None)),
         ema_decay=float(getattr(args, "ema_decay", 0.9999)),

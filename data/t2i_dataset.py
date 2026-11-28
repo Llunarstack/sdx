@@ -484,13 +484,10 @@ class Text2ImageDataset(Dataset):
         except Exception:  # a corrupt cache entry falls back to encoding the pixels
             return None
 
-    def _getitem_impl(self, idx: int, hw_idx: int | None = None) -> dict[str, Any]:
-        hw_idx = idx if hw_idx is None else hw_idx
+    def caption_pair(self, idx: int) -> tuple[str, str]:
+        """Row ``idx``'s processed ``(caption, negative)`` as training sees it, without opening the image
+        (``precompute_text_cache`` encodes these)."""
         s = self.samples[idx]
-        resolved = self._resolve_media_path(s["path"])
-        path = str(resolved if resolved is not None else s["path"])
-        if not _looks_like_trainable_image(path):
-            raise Image.UnidentifiedImageError(f"not a trainable image: {path}")
         raw_caption = s["caption"]
         if self._partaware_caption_cfg is not None:
             raw_caption = apply_part_aware_caption_pipeline(raw_caption, s, self._partaware_caption_cfg, rng=random)
@@ -500,7 +497,23 @@ class Text2ImageDataset(Dataset):
             mode=self.region_caption_mode,
             layout_tag=self.region_layout_tag,
         )
-        caption, negative_caption = self._process_caption(raw_caption, s.get("negative_caption", ""))
+        return self._process_caption(raw_caption, s.get("negative_caption", ""))
+
+    def style_text(self, idx: int) -> str:
+        s = self.samples[idx]
+        style = s.get("style", "")
+        if not style and self.extract_style_from_caption:
+            style = extract_style_from_text(s.get("caption", "")) or ""
+        return style
+
+    def _getitem_impl(self, idx: int, hw_idx: int | None = None) -> dict[str, Any]:
+        hw_idx = idx if hw_idx is None else hw_idx
+        s = self.samples[idx]
+        resolved = self._resolve_media_path(s["path"])
+        path = str(resolved if resolved is not None else s["path"])
+        if not _looks_like_trainable_image(path):
+            raise Image.UnidentifiedImageError(f"not a trainable image: {path}")
+        caption, negative_caption = self.caption_pair(idx)
         out: dict[str, Any] = {
             "caption": caption,
             "negative_caption": negative_caption,
@@ -508,9 +521,7 @@ class Text2ImageDataset(Dataset):
             "weight": s.get("weight", 1.0),
             "difficulty": s.get("difficulty", 0.5),
         }
-        style_text = s.get("style", "")
-        if not style_text and self.extract_style_from_caption:
-            style_text = extract_style_from_text(s.get("caption", "")) or ""
+        style_text = self.style_text(idx)
         if style_text:
             out["style"] = style_text
         pl = s.get("prompt_layout")

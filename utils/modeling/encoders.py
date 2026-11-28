@@ -114,6 +114,14 @@ def encode_text(
             long_clip_captions=long_clip_captions,
             segment_texts=segment_texts,
         )
+    from utils.modeling.text_cache import TextEmbeddingCache
+
+    if isinstance(text_encoder, TextEmbeddingCache):  # train.py --text-cache-dir: T5 never loaded
+        if segment_texts is not None:
+            raise ValueError(
+                "--text-cache-dir can't encode layout segment prompts; drop prompt_layout rows or the cache."
+            )
+        return text_encoder.encode(captions, max_length, device, dtype)
     if segment_texts is not None:
         return encode_t5_segment_concat(
             segment_texts, tokenizer, text_encoder, device, max_length=max_length, dtype=dtype

@@ -345,13 +345,31 @@ def negatives_strip_emphasis(negative_captions, train_prompt_emphasis: bool):
 
 
 def get_t5_and_vae(device, cfg: TrainConfig):
-    """Frozen T5 ``(tokenizer, text_encoder)`` and autoencoder (KL VAE or RAE) on ``device``."""
+    """Frozen T5 ``(tokenizer, text_encoder)`` and autoencoder (KL VAE or RAE) on ``device``.
+
+    With ``cfg.text_cache_dir`` the pair is ``(None, TextEmbeddingCache)``: ``encode_text`` reads precomputed
+    embeddings and T5 is never loaded."""
+    if getattr(cfg, "text_cache_dir", None):
+        from utils.modeling.text_cache import TextEmbeddingCache, text_cache_conflicts
+
+        conflicts = text_cache_conflicts(cfg)
+        if conflicts:
+            raise ValueError(f"--text-cache-dir can't be used with: {', '.join(conflicts)}.")
+        return None, TextEmbeddingCache(cfg.text_cache_dir, text_encoder=cfg.text_encoder), _load_ae(cfg, device)
+    tokenizer, text_encoder = load_t5(cfg, device)
+    return tokenizer, text_encoder, _load_ae(cfg, device)
+
+
+def load_t5(cfg, device, dtype: torch.dtype | None = None):
+    """Frozen T5 ``(tokenizer, text_encoder)`` on ``device`` (``dtype=None`` keeps the checkpoint's fp32)."""
     import transformers
 
     tokenizer = transformers.AutoTokenizer.from_pretrained(cfg.text_encoder)
     # Prefer safetensors — transformers blocks torch.load on .bin when torch<2.6 (CVE-2025-32434).
     try:
-        text_encoder = transformers.T5EncoderModel.from_pretrained(cfg.text_encoder, use_safetensors=True)
+        text_encoder = transformers.T5EncoderModel.from_pretrained(
+            cfg.text_encoder, use_safetensors=True, **({"torch_dtype": dtype} if dtype is not None else {})
+        )
     except (ValueError, OSError) as exc:
         if "safetensors" in str(exc).lower() or "torch.load" in str(exc).lower():
             raise RuntimeError(
@@ -363,17 +381,18 @@ def get_t5_and_vae(device, cfg: TrainConfig):
     text_encoder.eval()
     for p in text_encoder.parameters():
         p.requires_grad = False
-    text_encoder = text_encoder.to(device)
+    return tokenizer, text_encoder.to(device)
 
+
+def _load_ae(cfg, device):
     from utils.modeling.encoders import load_autoencoder
 
-    ae = load_autoencoder(
+    return load_autoencoder(
         getattr(cfg, "autoencoder_type", "kl"),
         cfg.vae_model,
         subfolder=str(getattr(cfg, "vae_subfolder", "") or ""),
         device=device,
     )
-    return tokenizer, text_encoder, ae
 
 
 def check_latent_cache_spec(cache_dir: str | None, spec) -> None:
