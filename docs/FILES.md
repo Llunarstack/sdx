@@ -108,6 +108,7 @@ End-to-end flow: **manifest/images → train.py (T5/triple + VAE/RAE + DiT + dif
 | [utils/agentic/agent.py](../utils/agentic/agent.py) | Agentic image generation: plan -> tool -> verify -> reflect -> evolve (GenEvolve trajectories, VisionCreator UTPC planning, Act-Reflect-Think-Act)… |
 | [utils/agentic/interview.py](../utils/agentic/interview.py) | Pre-generation interview (questions, reference requests, pose/place defaults, one-at-a-time flow) and post-generation critique into a targeted fix… |
 | [utils/agentic/quality_loop.py](../utils/agentic/quality_loop.py) | Quality loops around sample.py: multi-candidate ensembles and composite ranking, TF-IDF prompt enrichment, self-correction and quality gates, and t… |
+| [utils/audio/codec_bench.py](../utils/audio/codec_bench.py) | Audio codec reconstruction bench (numpy/scipy): baseline + optional neural codecs, per-failure-mode metrics (bands, transients, pre-echo, decay, stereo, loudness, pitch). |
 | [utils/captioning.py](../utils/captioning.py) | Image understanding for captions and references: WD tagger, OCR / VLM captions / control maps, SauceNAO + TinEye reverse search with booru tags, we… |
 | [utils/consistency.py](../utils/consistency.py) | Character and style consistency: character profiles, face/body encoders and validation, the character database, consistency training losses, prompt… |
 | [utils/generation/editing.py](../utils/generation/editing.py) | Image editing: heuristic and segmentation inpaint masks, image dissection, part compositing, text rendering, edit-skill plans and the post-generati… |
@@ -213,6 +214,7 @@ End-to-end flow: **manifest/images → train.py (T5/triple + VAE/RAE + DiT + dif
 | [scripts/tools/_repo_bootstrap.py](../scripts/tools/_repo_bootstrap.py) | Ensure repo root and ``native/_experimental/python`` are on ``sys.path`` for tool scripts. |
 | [scripts/tools/agentic.py](../scripts/tools/agentic.py) | Agentic image generation and planning: generate, roles, evolve, flywheel, stills, perfect, visual-brain. |
 | [scripts/tools/audio_audit.py](../scripts/tools/audio_audit.py) | `audio_audit` CLI: Audio Genome JSONL rows plus a markdown report for a folder of clips. |
+| [scripts/tools/audio_codec_bench.py](../scripts/tools/audio_codec_bench.py) | `audio_codec_bench` CLI: round-trip reference audio (or the synthetic suite) through codecs and write a per-category Markdown report. |
 | [scripts/tools/bench.py](../scripts/tools/bench.py) | Checkpoint benchmarks and sample.py sweeps: suite, history, prompts, seeds, gallery. |
 | [scripts/tools/book.py](../scripts/tools/book.py) | Book/comic run helpers: manifest check, prompt audit, scene split, visual-memory patch. |
 | [scripts/tools/captions.py](../scripts/tools/captions.py) | Caption tools for JSONL training manifests: normalize, hygiene, lint, and coverage reports. |
