@@ -574,12 +574,19 @@ def _print_summary(report: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     from utils.runtime import json_dumps
 
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["mastery"]:  # per-category quality across checkpoints -> data weights (scripts/tools/mastery.py)
+        from scripts.tools.mastery import main as mastery_main
+
+        return mastery_main(argv[1:])
+
     ap = argparse.ArgumentParser(description="Run the sdx competitor-weakness eval harness")
     ap.add_argument("--images", help="Directory of <id>.png, or a JSONL id->image_path mapping")
     ap.add_argument("--out", default="", help="Write full JSON report here")
     ap.add_argument("--dump-suite", default="", help="Write the prompt suite as JSONL and exit")
     ap.add_argument("--clip-model", default="openai/clip-vit-base-patch32")
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--step", type=int, default=None, help="Training step of the checkpoint (read by `mastery`)")
     args = ap.parse_args(argv)
 
     if args.dump_suite:
@@ -596,6 +603,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     report = evaluate(images_by_id, clip_model=args.clip_model, device=args.device)
+    if args.step is not None:
+        report["step"] = args.step
     if args.out:
         Path(args.out).write_text(json_dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     _print_summary(report)
