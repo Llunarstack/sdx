@@ -210,7 +210,8 @@ def tag_manifest(
             done = skip_complete and "wd_tagger" in [str(s) for s in (row.get("tag_sources") or [])]
             img = None if done else _resolve_image(data_root, row)
             if not done and img is None:
-                errors += 1
+                errors += 1  # an image the screen can't find is not written either (fail closed)
+                continue
             if img is not None:
                 try:
                     tags = tagger.scores(img)

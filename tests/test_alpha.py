@@ -17,6 +17,49 @@ def test_hf_caption_dotted_and_plain():
     assert _hf_caption({"txt": "x"}, "json.prompt", ", ") == ""
 
 
+def test_hf_export_streams_caps_and_fails_loudly(tmp_path, monkeypatch):
+    datasets = pytest.importorskip("datasets")
+    from PIL import Image
+    from scripts.tools import manifest as mod
+
+    def rows(n, broken=False):
+        for i in range(n):
+            if broken and i == 3:
+                raise RuntimeError("stream broke")
+            yield {"image": Image.new("RGB", (900, 600), (i, 0, 0)), "tags": ["1girl", "solo", f"t{i}"], "rating": "g"}
+
+    class Fake:
+        def __init__(self, it):
+            self.it = it
+
+        def shuffle(self, **_):
+            return self
+
+        def __iter__(self):
+            return self.it
+
+    def run(source, *extra):
+        monkeypatch.setattr(datasets, "load_dataset", lambda *a, **k: Fake(source))
+        out = tmp_path / f"out{len(list(tmp_path.iterdir()))}"
+        argv = ["--dataset", "x/y", "--image-field", "image", "--caption-field", "tags", "--out-dir", str(out)]
+        rc = mod._hf_export_main([*argv, "--streaming", "--turbo", "--workers", "4", "--max-side", "384", *extra])
+        return rc, out
+
+    rc, out = run(rows(50), "--max-samples", "5", "--image-format", "jpg")
+    lines = (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
+    assert rc == 0 and len(lines) == 5
+    first = json.loads(lines[0])
+    assert first["caption"].startswith("1girl, solo")
+    with Image.open(out / first["image_path"]) as im:
+        assert max(im.size) == 384
+
+    monkeypatch.setattr(mod, "NO_ROWS_LIMIT", 20)
+    with pytest.raises(SystemExit, match="No usable rows"):
+        run(({"image": None, "other": 1} for _ in range(100)), "--max-samples", "5")
+    with pytest.raises(RuntimeError, match="stream broke"):
+        run(rows(10, broken=True), "--max-samples", "8")
+
+
 def test_feature_variants_cover_the_parser():
     pytest.importorskip("cv2")
     from scripts.tools.feature_sweep import SKIP, build_variants, fill, parser_variants

@@ -98,6 +98,10 @@ build_data() {
         echo "    FAILED: $pack (log: $LOGDIR/export_${pack}.log) — continuing without it" >&2
         continue
       fi
+      if [ ! -s "$dir/manifest.jsonl" ]; then
+        echo "    EXPORTED 0 ROWS: $pack (log: $LOGDIR/export_${pack}.log) — continuing without it" >&2
+        continue
+      fi
       cp "$dir/manifest.jsonl" "$dir/manifest.raw.jsonl"
       local style screen_args=()
       style=$(python -c "import json; print(next((p.get('caption_style','tags') for p in json.load(open('setup/hf_dataset_packs.json'))['packs'] if p['name']=='$pack'), 'tags'))")

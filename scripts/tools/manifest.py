@@ -756,17 +756,22 @@ def _write_image_fast(image_val: Any, ipath: Path, img_ext: str) -> bool:
 def _prefetch_rows(row_iter, bufsize: int):
     q: Queue[Any] = Queue(maxsize=max(32, bufsize))
     stop = object()
+    failed: list[BaseException] = []
 
     def _reader() -> None:
         try:
             for row in row_iter:
                 q.put(row)
+        except BaseException as exc:  # re-raised in the consumer, so a broken stream isn't "0 rows, exit 0"
+            failed.append(exc)
         finally:
             q.put(stop)
 
     threading.Thread(target=_reader, daemon=True).start()
     while (item := q.get()) is not stop:
         yield item
+    if failed:
+        raise failed[0]
 
 
 def _field(row: dict[str, Any], field: str) -> Any:
@@ -849,6 +854,9 @@ def _save_sample(
 
 def _env_flag(name: str, default: str = "0") -> bool:
     return os.environ.get(name, default).strip() in ("1", "true", "yes")
+
+
+NO_ROWS_LIMIT = 2000
 
 
 def _hf_export_main(argv: list[str]) -> int:
@@ -971,11 +979,21 @@ def _hf_export_main(argv: list[str]) -> int:
             mf.flush()
             print(f"  wrote {n_written} samples …", flush=True)
 
+    def _check_progress(i: int, row: Any) -> None:
+        # Wrong --caption-field / --image-field skips every row; stop instead of streaming the whole dataset.
+        if i >= NO_ROWS_LIMIT and n_written == 0:
+            keys = list(row.keys()) if isinstance(row, dict) else type(row).__name__
+            raise SystemExit(
+                f"No usable rows in the first {NO_ROWS_LIMIT} (caption field {args.caption_field!r}, "
+                f"image field {args.image_field!r}). Row columns: {keys}"
+            )
+
     with manifest_path.open("w", encoding="utf-8") as mf:
         if workers <= 1:
             for i, row in enumerate(rows):
                 if max_samples and n_written >= max_samples:
                     break
+                _check_progress(i, row)
                 _emit(mf, _save_sample(dict(row), stem=f"{i:08d}", **save))
         else:
             print(
@@ -989,6 +1007,7 @@ def _hf_export_main(argv: list[str]) -> int:
                 for i, row in enumerate(rows):
                     if max_samples and n_written >= max_samples:
                         break
+                    _check_progress(i, row)
                     pending.add(ex.submit(_save_sample, dict(row), stem=f"{i:08d}", **save))
                     if len(pending) >= max_in_flight:
                         done, pending = wait(pending, return_when=FIRST_COMPLETED)
