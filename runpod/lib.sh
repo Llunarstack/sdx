@@ -109,10 +109,8 @@ sdx_load_hf_token() {
     esac
   fi
   export SDX_ROOT="${SDX_ROOT:-/workspace/sdx}"
+  # No early return without secret.txt: get_hf_token also reads the `hf auth login` cache.
   local f="${SDX_SECRETS_FILE:-/workspace/secret.txt}"
-  if [ ! -f "$f" ]; then
-    return 1
-  fi
   local tok
   tok=$(python3 - <<'PY' 2>/dev/null || true
 import os, sys

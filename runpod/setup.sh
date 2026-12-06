@@ -130,8 +130,8 @@ sdx_install_scrape_secrets || true
 if sdx_scrape_secrets_ok 2>/dev/null; then
   echo "Scrape secrets OK: ${SDX_SECRETS_FILE:-/workspace/secret.txt}"
 else
-  echo "WARN: danbooru/rule34xxx credentials missing — upload to $ROOT/runpod/secret.txt"
-  echo "      then: bash runpod/sdx.sh secrets"
+  echo "(info) No booru site logins — fine for runpod/alpha.sh, which uses Hugging Face datasets"
+  echo "       (needs only: hf auth login). Logins matter only for the live site crawler."
 fi
 
 install_system_deps
