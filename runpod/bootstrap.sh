@@ -10,7 +10,7 @@ set -euo pipefail
 
 SDX="${SDX_ROOT:-/workspace/sdx}"
 REPO="${SDX_REPO_URL:-https://github.com/Llunarstack/sdx.git}"
-BRANCH="${SDX_REPO_REF:-feat/runpod-readiness-scraper-lora}"
+BRANCH="${SDX_REPO_REF:-release/v15}"
 
 command -v git >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq git; }
 

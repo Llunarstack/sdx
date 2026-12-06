@@ -10,7 +10,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
 
 export SDX_ROOT="${SDX_ROOT:-/workspace/sdx}"
-export SDX_REPO_REF="${SDX_REPO_REF:-feat/runpod-readiness-scraper-lora}"
+export SDX_REPO_REF="${SDX_REPO_REF:-release/v15}"
 
 cd "$SDX_ROOT"
 echo "==> Fetch origin"

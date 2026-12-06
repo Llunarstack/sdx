@@ -20,19 +20,18 @@ sdx_fix_shell_scripts() {
 sdx_ensure_repo() {
   export SDX_ROOT="${SDX_ROOT:-/workspace/sdx}"
   export SDX_REPO_URL="${SDX_REPO_URL:-https://github.com/Llunarstack/sdx.git}"
-  export SDX_REPO_REF="${SDX_REPO_REF:-feat/runpod-readiness-scraper-lora}"
-
   if [ -f "$SDX_ROOT/runpod/sdx.sh" ]; then
+    # Stay on the branch the checkout is on (only switch when SDX_REPO_REF is set); never hard-reset.
     cd "$SDX_ROOT" || return 1
     git fetch origin 2>/dev/null || true
-    git checkout "$SDX_REPO_REF" 2>/dev/null || true
-    if ! git pull --ff-only 2>/dev/null; then
-      echo "WARN: git pull failed — resetting to origin/$SDX_REPO_REF" >&2
-      git reset --hard "origin/$SDX_REPO_REF" 2>/dev/null || true
+    if [ -n "${SDX_REPO_REF:-}" ]; then
+      git checkout "$SDX_REPO_REF" 2>/dev/null || echo "WARN: could not switch to $SDX_REPO_REF" >&2
     fi
+    git pull --ff-only 2>/dev/null || echo "WARN: git pull failed — running the code as it is" >&2
     sdx_fix_shell_scripts "$SDX_ROOT"
     return 0
   fi
+  export SDX_REPO_REF="${SDX_REPO_REF:-release/v15}"
 
   # Legacy checkout without sdx.sh — force refresh
   if [ -d "$SDX_ROOT/.git" ]; then

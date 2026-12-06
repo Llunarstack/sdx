@@ -6,7 +6,7 @@
 #
 # Fresh pod:
 #   apt-get update -qq && apt-get install -y -qq git && \
-#   git clone --depth 1 -b feat/runpod-readiness-scraper-lora \
+#   git clone --depth 1 -b release/v15 \
 #     https://github.com/Llunarstack/sdx.git /workspace/sdx && \
 #   hf auth login && \
 #   bash /workspace/sdx/runpod/sdx.sh
@@ -58,7 +58,7 @@ Cap download size:  export SDX_HF_MAX_SAMPLES=100000
 Re-download pack:   export SDX_HF_FORCE=1
 
 Pod stuck on old code / pipefail error:
-  cd /workspace/sdx && git fetch origin && git reset --hard origin/feat/runpod-readiness-scraper-lora
+  cd /workspace/sdx && git fetch origin && git reset --hard origin/release/v15
   sed -i 's/\r$//' runpod/*.sh
   bash runpod/sdx.sh datasets --fg
 EOF
