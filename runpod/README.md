@@ -21,7 +21,7 @@ every `sample.py` feature on the best one. Nothing downloads to your own PC.
 cd /workspace/sdx
 bash runpod/setup.sh                                   # once per pod
 hf auth login                                          # gated packs (rule34xxx) + higher rate limits
-nohup bash runpod/alpha.sh --all > /workspace/alpha.log 2>&1 &   # smoke -> 1k -> 10k -> 100k
+setsid nohup bash runpod/alpha.sh --all > /workspace/alpha.log 2>&1 < /dev/null &   # smoke -> 1k -> 10k -> 100k; setsid: survives closing the web terminal
 tail -f /workspace/alpha.log
 ```
 

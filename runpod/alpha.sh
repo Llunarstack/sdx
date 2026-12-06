@@ -7,7 +7,7 @@
 #   bash runpod/alpha.sh --skip-data           # reuse the stage's exported data
 #   bash runpod/alpha.sh --skip-train          # evaluate the stage's existing checkpoints only
 #   bash runpod/alpha.sh --skip-eval
-#   nohup bash runpod/alpha.sh --all > /workspace/alpha.log 2>&1 &
+#   setsid nohup bash runpod/alpha.sh --all > /workspace/alpha.log 2>&1 < /dev/null &   (setsid: a closed web terminal kills plain nohup jobs)
 #
 # Per stage, everything resumable (rerun the same command after a crash or pod restart):
 #   1. models     T5-XXL + WD tagger now; every other inference model downloads in the background
