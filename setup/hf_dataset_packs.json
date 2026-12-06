@@ -1,25 +1,27 @@
 {
-  "description": "HF packs that stream image+caption via datasets (no cheesechaser). caption_style: tags (booru tag lists; WD tags get merged in) or natural (sentences; the WD pass only runs the minor screen). DeepGHS *-webp-4Mpixel and metadata-only dumps are intentionally excluded.",
+  "description": "HF packs that stream image+caption via datasets, or sample booru tar dumps (tar_glob + meta_glob) by random seeks. caption_style: tags (booru tag lists; WD tags get merged in) or natural (sentences; the WD pass only runs the minor screen). DeepGHS *-webp-4Mpixel and metadata-only dumps are intentionally excluded.",
   "packs": [
     {
       "name": "danbooru",
       "site": "Danbooru",
-      "dataset": "ShinoharaHare/Danbooru-2024-Filtered-1M",
-      "split": "train",
-      "image_field": "image",
-      "caption_field": "tags",
+      "dataset": "nyanko-devs/danbooru2026",
+      "tar_glob": "original/data-*.tar",
+      "meta_glob": "metadata/posts-snapshot.parquet",
+      "id_field": "id",
+      "caption_field": "tag_string",
       "caption_style": "tags",
-      "note": "1M quality-filtered danbooru2024 slice. deepghs/danbooru2024 (8M) needs cheesechaser (metadata+tars only)."
+      "note": "11M+ danbooru posts as <id>.webp in 1000 tars (id % 1000) + posts-snapshot.parquet tags. Sampled by random tar seeks, no full download."
     },
     {
       "name": "rule34xxx",
       "site": "Rule34 (rule34.xxx)",
       "dataset": "deepghs/rule34_full",
-      "split": "train",
-      "image_field": "image",
+      "tar_glob": "images/*.tar",
+      "meta_glob": "tables/table-*.parquet",
+      "id_field": "id",
       "caption_field": "tags",
       "caption_style": "tags",
-      "note": "Gated — hf auth login + accept license on Hub. Repo is images/NNNN.tar + NNNN.json index; if the export finds no caption column, the pack fails and the run continues without it."
+      "note": "Gated: accept the terms on the dataset page with the account whose HF token the pod uses. 11M originals in 1000 x ~20 GB tars + tables/*.parquet; sampled by random tar seeks."
     },
     {
       "name": "e621",

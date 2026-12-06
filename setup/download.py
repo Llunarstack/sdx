@@ -805,7 +805,14 @@ def _export_cmd(spec: dict, *, out_dir: Path, max_samples: int, image_format: st
         "--image-format",
         image_format,
     ]
-    for key, flag in (("config", "--config"), ("revision", "--revision"), ("caption_tag_join", "--caption-tag-join")):
+    for key, flag in (
+        ("config", "--config"),
+        ("revision", "--revision"),
+        ("caption_tag_join", "--caption-tag-join"),
+        ("tar_glob", "--tar-glob"),
+        ("meta_glob", "--meta-glob"),
+        ("id_field", "--id-field"),
+    ):
         if spec.get(key):
             cmd.extend([flag, str(spec[key])])
     if max_samples > 0:

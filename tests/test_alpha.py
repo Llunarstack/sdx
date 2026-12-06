@@ -60,6 +60,53 @@ def test_hf_export_streams_caps_and_fails_loudly(tmp_path, monkeypatch):
         run(rows(10, broken=True), "--max-samples", "8")
 
 
+def test_tar_dump_export_samples_by_seek(tmp_path, monkeypatch):
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    fsspec = pytest.importorskip("fsspec")
+    import io
+    import random
+    import tarfile
+
+    from PIL import Image
+    from scripts.tools import manifest as mod
+
+    repo = tmp_path / "repo"
+    (repo / "original").mkdir(parents=True)
+    (repo / "metadata").mkdir()
+    rng = random.Random(0)
+    ids = []
+    for b in range(3):  # bucket = id % 3, sorted by id inside the tar, varied sizes like a real dump
+        with tarfile.open(repo / "original" / f"data-{b:04d}.tar", "w") as tf:
+            for pid in range(b, 900, 3):
+                buf = io.BytesIO()
+                Image.new("RGB", (64 + rng.randrange(400), 48), (pid % 255, 0, 0)).save(buf, "PNG")
+                info = tarfile.TarInfo(f"{b:04d}/{pid}.png")
+                info.size = buf.tell()
+                buf.seek(0)
+                tf.addfile(info, buf)
+                ids.append(pid)
+    tags = [f"1girl solo tag{i}" if i % 10 else "" for i in ids]  # every 10th post has no tags -> skipped
+    pq.write_table(
+        pa.table({"id": ids, "tag_string": tags, "rating": ["g"] * len(ids)}), repo / "metadata" / "p.parquet"
+    )
+
+    monkeypatch.setattr(mod, "_tar_fs", lambda _: (fsspec.filesystem("file"), repo.as_posix() + "/"))
+    out = tmp_path / "out"
+    argv = ["--dataset", "x/y", "--tar-glob", "original/data-*.tar", "--meta-glob", "metadata/*.parquet"]
+    argv += ["--caption-field", "tag_string", "--out-dir", str(out), "--max-samples", "40", "--shuffle-seed", "1"]
+    assert mod._hf_export_main([*argv, "--image-format", "jpg", "--max-side", "128", "--turbo", "--workers", "4"]) == 0
+    rows = [json.loads(x) for x in (out / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 40 and all(r["caption"].startswith("1girl, solo, tag") for r in rows)
+    picked = sorted(int(r["caption"].rsplit("tag", 1)[1]) for r in rows)
+    assert picked[-1] - picked[0] > 300  # spread across the dump, not the first members of one tar
+    assert not (out / "_raw").exists()
+
+    monkeypatch.setattr(mod, "_tar_fs", lambda _: (fsspec.filesystem("file"), (tmp_path / "none").as_posix() + "/"))
+    with pytest.raises(SystemExit, match="gated dataset"):
+        mod._hf_export_main([*argv, "--image-format", "jpg"])
+
+
 def test_feature_variants_cover_the_parser():
     pytest.importorskip("cv2")
     from scripts.tools.feature_sweep import SKIP, build_variants, fill, parser_variants

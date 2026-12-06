@@ -774,6 +774,119 @@ def _prefetch_rows(row_iter, bufsize: int):
         raise failed[0]
 
 
+TAR_IMAGE_EXTS = {"jpg", "jpeg", "png", "webp"}
+
+
+def _tar_fs(repo: str):
+    """(filesystem, path prefix) of an HF dataset repo; tests swap in a local folder."""
+    from huggingface_hub import HfFileSystem
+
+    return HfFileSystem(), f"datasets/{repo}/"
+
+
+def _tar_header_at_or_after(f, off: int, limit: int = 64 << 20) -> int | None:
+    """Offset of the first valid tar header at or after 512-aligned ``off`` (ustar magic + checksum)."""
+    f.seek(off)
+    pos = off
+    while pos - off < limit:
+        buf = f.read(1 << 20)
+        if len(buf) < 512:
+            return None
+        for i in range(0, len(buf) - 511, 512):
+            h = buf[i : i + 512]
+            if h[257:262] != b"ustar":
+                continue
+            try:
+                chk = int(h[148:156].split(b"\0")[0].strip() or b"-1", 8)
+            except ValueError:
+                continue
+            if chk == sum(h[:148]) + 256 + sum(h[156:]):
+                return pos + i
+        pos += len(buf)
+    return None
+
+
+def _tar_rows(
+    repo: str,
+    tar_glob: str,
+    meta_glob: str,
+    *,
+    id_field: str,
+    caption_field: str,
+    want: int,
+    seed: int,
+    raw_dir: Path,
+) -> Iterator[dict[str, Any]]:
+    """Rows from a booru dump kept as ``<post id>.<ext>`` images in tars plus parquet metadata
+    (nyanko-devs/danbooru2026, deepghs/rule34_full). Random seeks into random tars find a header and read a
+    few consecutive members, so a sample spans the whole dump (tars are sorted by id) without downloading TBs.
+    Tags come from one filtered scan of the metadata parquet(s)."""
+    import random
+    import tarfile
+
+    import pyarrow.dataset as pads
+
+    fs, root = _tar_fs(repo)
+    tars = [(p, fs.size(p)) for p in sorted(fs.glob(root + tar_glob))]
+    metas = sorted(fs.glob(root + meta_glob))
+    if not tars or not metas:
+        raise SystemExit(
+            f"{repo}: no files match {tar_glob!r} and {meta_glob!r} (gated dataset? accept its terms on the "
+            "dataset page with the account whose token the pod uses)"
+        )
+    rng = random.Random(seed)
+    target = want * 3 // 2 + 32  # some posts have no metadata row or fail the minor screen
+    per_probe = max(1, min(64, want // 200))
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    got: dict[int, Path] = {}
+    empty_probes = 0
+    print(f"  tar sampling: {len(tars)} tars, {target} images, {per_probe} per seek", flush=True)
+    # ponytail: one seek at a time; parallel probes if 100k-stage exports get too slow
+    while len(got) < target and empty_probes < 200:
+        path, size = rng.choice(tars)
+        n = 0
+        with fs.open(path, "rb", block_size=1 << 20) as f:
+            start = _tar_header_at_or_after(f, rng.randrange(max(1, size)) // 512 * 512)
+            if start is not None:
+                f.seek(start)
+                with tarfile.open(fileobj=f, mode="r|") as tf:
+                    for m in tf:
+                        name = m.name.rsplit("/", 1)[-1]
+                        stem, _, ext = name.partition(".")
+                        if not (m.isfile() and stem.isdigit() and ext.lower() in TAR_IMAGE_EXTS) or int(stem) in got:
+                            continue
+                        fobj = tf.extractfile(m)
+                        if fobj is None:
+                            continue
+                        p = raw_dir / name
+                        p.write_bytes(fobj.read())
+                        got[int(stem)] = p
+                        n += 1
+                        if n >= per_probe or len(got) >= target:
+                            break
+        empty_probes += n == 0
+    print(f"  sampled {len(got)} images; reading tags from {len(metas)} metadata file(s)", flush=True)
+
+    ds = pads.dataset(metas, filesystem=fs, format="parquet")
+    names = ds.schema.names
+    cap = next((c for c in (caption_field, "tag_string", "tags") if c in names), None)
+    if id_field not in names or cap is None:
+        raise SystemExit(f"{repo}: metadata has no {id_field!r} or tag column. Columns: {names}")
+    cols = [id_field, cap] + (["rating"] if "rating" in names else [])
+    meta = ds.to_table(columns=cols, filter=pads.field(id_field).isin(list(got))).to_pylist()
+    rng.shuffle(meta)  # the scan comes back sorted by id
+    for r in meta:  # the export deletes raw_dir when it is done
+        p = got.pop(int(r[id_field]), None)
+        tags = r[cap]
+        if p is None or not tags:
+            continue
+        yield {
+            "image": {"bytes": p.read_bytes()},
+            "tags": tags.split() if isinstance(tags, str) else list(tags),
+            "rating": r.get("rating"),
+        }
+
+
 def _field(row: dict[str, Any], field: str) -> Any:
     """``row[field]``; a dotted name walks nested dicts (webdataset ``json.prompt``)."""
     v: Any = row
@@ -896,6 +1009,13 @@ def _hf_export_main(argv: list[str]) -> int:
         default=int(os.environ.get("SDX_HF_MAX_SIDE", "0") or 0),
         help="Downscale images whose longer side exceeds this (0 = keep). Saves disk and dataloader decode time.",
     )
+    p.add_argument(
+        "--tar-glob",
+        default="",
+        help="Repo glob of image tars (booru dumps like danbooru2026); tags then come from --meta-glob parquet.",
+    )
+    p.add_argument("--meta-glob", default="", help="Repo glob of metadata parquet(s) for --tar-glob.")
+    p.add_argument("--id-field", default="id", help="Post id column in --meta-glob (images are named <id>.<ext>).")
     args = p.parse_args(argv)
 
     turbo = args.turbo or _env_flag("SDX_HF_TURBO", "")
@@ -934,7 +1054,19 @@ def _hf_export_main(argv: list[str]) -> int:
     ld_args = (args.dataset,) if args.config is None else (args.dataset, args.config)
     ld_kw: dict[str, Any] = {"revision": args.revision} if args.revision else {}
 
-    if args.streaming:
+    if args.tar_glob:
+        base_rows = _tar_rows(
+            args.dataset,
+            args.tar_glob,
+            args.meta_glob,
+            id_field=args.id_field,
+            caption_field=args.caption_field,
+            want=int(args.max_samples or 1000),
+            seed=int(args.shuffle_seed or 0),
+            raw_dir=args.out_dir / "_raw",
+        )
+        args.caption_field = "tags"
+    elif args.streaming:
         split_ds = load_dataset(*ld_args, split=args.split, streaming=True, **ld_kw)
         if args.shuffle_seed is not None:
             # The seed also shuffles shard order; the row buffer holds image bytes, so size it to the request
@@ -959,7 +1091,9 @@ def _hf_export_main(argv: list[str]) -> int:
             return 0
         base_rows = (split_ds[i] for i in range(len(split_ds)))
 
-    rows = _prefetch_rows(base_rows, prefetch) if workers > 1 and prefetch > 0 else base_rows
+    # tar rows are already on local disk; read-ahead would also race the _raw/ cleanup
+    use_prefetch = workers > 1 and prefetch > 0 and not args.tar_glob
+    rows = _prefetch_rows(base_rows, prefetch) if use_prefetch else base_rows
     max_samples = int(args.max_samples)
     flush_every = max(1, int(os.environ.get("SDX_HF_MANIFEST_FLUSH_EVERY", "128") or 128))
     save = dict(
@@ -1021,6 +1155,7 @@ def _hf_export_main(argv: list[str]) -> int:
                 for fut in pending:
                     _emit(mf, fut.result())
 
+    shutil.rmtree(args.out_dir / "_raw", ignore_errors=True)  # --tar-glob oversamples into _raw/
     print(f"Done: {n_written} rows -> {manifest_path}")
     print(f"Train with: python train.py --manifest-jsonl {manifest_path} --data-path {args.out_dir} ...")
     return 0
