@@ -11,6 +11,71 @@ Clone to `/workspace/sdx`, place credentials in `runpod/secret.txt` (gitignored;
 | **`sample.sh`** | Generate images from `best.pt` |
 | **`run.sh`** | All of the above in order (`python scripts/run_pipeline.py`) |
 
+## SDX Alpha — staged from-scratch experiment (`alpha.sh`)
+
+One script does everything on the pod: downloads the models and datasets, screens the data, caches latents
+and text embeddings, gates on a readiness check, trains, then runs fixed-seed prompts on every checkpoint and
+every `sample.py` feature on the best one. Nothing downloads to your own PC.
+
+```bash
+cd /workspace/sdx
+bash runpod/setup.sh                                   # once per pod
+hf auth login                                          # gated packs (rule34xxx) + higher rate limits
+nohup bash runpod/alpha.sh --all > /workspace/alpha.log 2>&1 &   # smoke -> 1k -> 10k -> 100k
+tail -f /workspace/alpha.log
+```
+
+Or one stage at a time: `SDX_ALPHA_STAGE=smoke bash runpod/alpha.sh` (then `1k`, `10k`, `100k`). Every step
+resumes when you rerun the same command. `--skip-data`, `--skip-train`, `--skip-eval` reuse what is there.
+
+| Stage | Images | Model | Steps (batch 64, 256px) | Rough time on a 4090 |
+|-------|--------|-------|--------------------------|----------------------|
+| `smoke` | 100 | DiT-S/2-Text | 300 | minutes — proves the pipeline runs |
+| `1k` | 1,000 | DiT-B/2-Text | 2,000 | ~1 h — proves the model learns |
+| `10k` | 10,000 | DiT-B/2-Text | 10,000 | several hours — generalisation |
+| `100k` | 100,000 | DiT-B/2-Text | 30,000 | ~1–2 days — SDX Alpha |
+
+Times are estimates until the smoke stage measures real throughput (see `train_<stage>.log`).
+
+**Dataset mix** (`SDX_ALPHA_MIX`, fractions of the stage size; packs in `setup/hf_dataset_packs.json`):
+
+| Pack | Source | Share | What it teaches |
+|------|--------|-------|-----------------|
+| `pd12m` | Spawning/pd12m-full | 30% | realism: nature, architecture, objects (public domain) |
+| `danbooru` | ShinoharaHare/Danbooru-2024-Filtered-1M | 25% | anime / illustration, characters |
+| `text2img2m` | jackyhate/text-to-image-2M | 20% | complex compositions, long prompts, some text |
+| `coco` | jxie/coco_captions | 15% | everyday scenes, people, animals |
+| `rule34xxx` | deepghs/rule34_full (gated) | 10% | adult content |
+
+Also available: `e621`, `rule34xyz` (gelbooru), `cc12m`. Example: `SDX_ALPHA_MIX="danbooru:0.5 pd12m:0.5"`.
+`rule34xxx`/`rule34xyz` are stored as tar shards + a JSON index; if the export can't pair images with tags the
+pack fails and the stage continues without it (see `/workspace/alpha_logs/export_<pack>.log`).
+
+**Safety.** Every pack goes through the minor screen twice before training: captions at export, then the WD
+tagger on the pixels (catches images whose tags leave it out). A pack whose screen fails is dropped, never
+trained on. The dataset loader screens again at scan time.
+
+**Outputs** (`/workspace/results/alpha_<stage>/`): `ALPHA_REPORT.md` (rows per pack, time, cost),
+`readiness/`, `<run>/samples/` (fixed-prompt preview every 1,000 steps), `bench/` (20 prompts × every
+checkpoint, same seed, CLIP score), `feature_sweep/report.md` + `contact_*.png` (every feature: ok /
+no_effect / error).
+
+**Storage:** a **300 GB network volume** at `/workspace` for `--all` (container disk ~50 GB for the Python
+install). Roughly: models 11 GB for training + 157 GB for the feature sweep (`ultimate`); smoke ~3 GB, 1k ~11 GB,
+10k ~19 GB, 100k ~31 GB (a DiT-B checkpoint is ~2.6 GB; ~6 kept per run). The T5 text cache (2.5 MB per
+caption, 25 GB at 10k) is deleted when training finishes, and skipped at 100k unless it fits in 40% of free disk.
+`SDX_ALPHA_EVAL_MODELS=inference` cuts the sweep models to ~56 GB (fewer features testable).
+
+**Knobs:** `SDX_CKPT_EVERY` (default: ~6 checkpoints per run), `SDX_MODEL`, `SDX_IMAGE_SIZE`, `SDX_MAX_STEPS`, `SDX_GLOBAL_BATCH_SIZE`, `SDX_LR`,
+`SDX_NPROC_PER_NODE`, `SDX_GPU_HOURLY` (cost line), `SDX_TEXT_CACHE` (`auto`/`1`/`0`),
+`SDX_ALPHA_EVAL_MODELS` (`ultimate` default, `none` skips the sweep's model download), `SDX_LORA` (adds LoRA to
+the sweep). Run the sweep alone: `python -m scripts.tools feature_sweep --ckpt best.pt --list`.
+
+**Speed-ups built in:** shuffled streaming export capped per pack (no full-dataset download), images
+downscaled at export (`SDX_HF_MAX_SIDE`, default 1.5 × train size), VAE latent cache, T5 text-embedding cache
+when it fits on disk (else T5 runs live), `torch.compile`, bf16, eval models downloading in the background
+while training runs, one in-process sampler for the sweep (T5 and critics load once).
+
 ## Quick start
 
 ```bash

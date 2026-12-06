@@ -1,0 +1,22 @@
+[
+  {"name": "obj_mug", "category": "objects", "prompt": "a red ceramic coffee mug on a wooden table, morning light, photo", "width": 256, "height": 256},
+  {"name": "obj_bike", "category": "objects", "prompt": "a blue bicycle leaning against a brick wall, street photo", "width": 256, "height": 256},
+  {"name": "count_apples", "category": "objects", "prompt": "three green apples on a white plate", "expected_count": 3, "expected_count_target": "objects", "expected_count_object": "apple", "width": 256, "height": 256},
+  {"name": "nat_mountain", "category": "nature", "prompt": "snowy mountain range above a calm lake at sunset", "width": 256, "height": 256},
+  {"name": "nat_forest", "category": "nature", "prompt": "misty pine forest with a narrow dirt path, overcast", "width": 256, "height": 256},
+  {"name": "nat_beach", "category": "nature", "prompt": "tropical beach with palm trees and turquoise water, aerial view", "width": 256, "height": 256},
+  {"name": "ppl_portrait", "category": "people", "prompt": "portrait photo of an elderly man with a grey beard, soft window light", "width": 256, "height": 256},
+  {"name": "ppl_runner", "category": "people", "prompt": "a woman jogging in a city park, full body, motion", "width": 256, "height": 256},
+  {"name": "ppl_two", "category": "people", "prompt": "two adults shaking hands in an office", "expected_count": 2, "expected_count_target": "people", "width": 256, "height": 256},
+  {"name": "art_anime", "category": "illustration", "prompt": "1girl, solo, silver hair, blue eyes, school uniform, cherry blossoms, anime illustration", "width": 256, "height": 256},
+  {"name": "art_watercolor", "category": "illustration", "prompt": "watercolor painting of a lighthouse on a cliff", "width": 256, "height": 256},
+  {"name": "art_pixel", "category": "illustration", "prompt": "pixel art of a small castle on a green hill", "width": 256, "height": 256},
+  {"name": "arch_cathedral", "category": "architecture", "prompt": "gothic cathedral interior with stained glass windows", "width": 256, "height": 256},
+  {"name": "arch_house", "category": "architecture", "prompt": "modern white house with large glass windows and a pool", "width": 256, "height": 256},
+  {"name": "ani_dog", "category": "animals", "prompt": "a golden retriever puppy sitting on grass", "width": 256, "height": 256},
+  {"name": "ani_cat", "category": "animals", "prompt": "a black cat sleeping on a windowsill", "width": 256, "height": 256},
+  {"name": "comp_left_right", "category": "composition", "prompt": "a red cube on the left and a blue sphere on the right, white background", "width": 256, "height": 256},
+  {"name": "comp_kitchen", "category": "composition", "prompt": "a busy restaurant kitchen with chefs cooking, steam, copper pots", "width": 256, "height": 256},
+  {"name": "type_sign", "category": "typography", "prompt": "a shop sign that says \"OPEN\" in bold red letters", "expected_text": "OPEN", "width": 256, "height": 256},
+  {"name": "type_poster", "category": "typography", "prompt": "minimal poster with the word \"SDX\" in large black letters", "expected_text": "SDX", "width": 256, "height": 256}
+]

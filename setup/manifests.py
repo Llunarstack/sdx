@@ -190,7 +190,9 @@ def tag_manifest(
     threshold: float = 0.35,
     max_rows: int = 0,
     skip_complete: bool = True,
+    screen_only: bool = False,
 ) -> int:
+    """``screen_only`` runs the minor screen but keeps captions as they are (sentence-captioned photo sets)."""
     rows = _read_rows(manifest, max_rows)
     tagger = WDTagger(model_dir, threshold=threshold)
     youth_vocab = [n for n in tagger.tag_names if minor_guard_reasons(n, training=True)]
@@ -220,7 +222,8 @@ def tag_manifest(
                 if minor_guard_reasons(", ".join(t.name for t in tags if t.score >= SCREEN_THRESHOLD), training=True):
                     dropped += 1
                     continue
-                row = merge_wd_tags_into_row(row, [t.name for t in tagger.select(tags)])
+                if not screen_only:
+                    row = merge_wd_tags_into_row(row, [t.name for t in tagger.select(tags)])
             if minor_guard_reasons(manifest_row_text(row), training=True):
                 dropped += 1
                 continue
@@ -243,6 +246,7 @@ def _wd_tag(args: argparse.Namespace) -> int:
         threshold=args.threshold,
         max_rows=args.max_rows,
         skip_complete=not args.force,
+        screen_only=args.screen_only,
     )
 
 
@@ -499,6 +503,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--threshold", type=float, default=0.35)
     p.add_argument("--max-rows", type=int, default=0)
     p.add_argument("--force", action="store_true", help="Re-tag rows that already have wd_tagger")
+    p.add_argument("--screen-only", action="store_true", help="Minor screen only; don't add WD tags to captions")
     p.set_defaults(fn=_wd_tag)
 
     p = sub.add_parser("enrich", help="Multi-source caption enrichment (booru + SauceNAO + VLM)")

@@ -810,6 +810,9 @@ def _export_cmd(spec: dict, *, out_dir: Path, max_samples: int, image_format: st
             cmd.extend([flag, str(spec[key])])
     if max_samples > 0:
         cmd.extend(["--max-samples", str(max_samples)])
+    seed = os.environ.get("SDX_HF_SHUFFLE_SEED", "").strip()
+    if seed:  # a capped stream otherwise takes the first N rows, which are often sorted by id or date
+        cmd.extend(["--shuffle-seed", seed])
     if turbo:
         cmd.append("--turbo")
     return cmd

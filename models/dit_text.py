@@ -512,6 +512,7 @@ class DiT_Text(nn.Module):
         self.out_channels = in_channels * 2 if learn_sigma else in_channels
         self.patch_size = patch_size
         self.num_heads = num_heads
+        self.hidden_size = hidden_size
         self.text_dim = text_dim
         self._grad_checkpointing = False
         self.num_ar_blocks = num_ar_blocks

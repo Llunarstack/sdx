@@ -1,5 +1,5 @@
 {
-  "description": "Best HF booru packs that stream image+tags via datasets (no cheesechaser). DeepGHS *-webp-4Mpixel and metadata-only dumps are intentionally excluded.",
+  "description": "HF packs that stream image+caption via datasets (no cheesechaser). caption_style: tags (booru tag lists; WD tags get merged in) or natural (sentences; the WD pass only runs the minor screen). DeepGHS *-webp-4Mpixel and metadata-only dumps are intentionally excluded.",
   "packs": [
     {
       "name": "danbooru",
@@ -8,6 +8,7 @@
       "split": "train",
       "image_field": "image",
       "caption_field": "tags",
+      "caption_style": "tags",
       "note": "1M quality-filtered danbooru2024 slice. deepghs/danbooru2024 (8M) needs cheesechaser (metadata+tars only)."
     },
     {
@@ -17,7 +18,8 @@
       "split": "train",
       "image_field": "image",
       "caption_field": "tags",
-      "note": "Gated — hf auth login + accept license on Hub."
+      "caption_style": "tags",
+      "note": "Gated — hf auth login + accept license on Hub. Repo is images/NNNN.tar + NNNN.json index; if the export finds no caption column, the pack fails and the run continues without it."
     },
     {
       "name": "e621",
@@ -27,6 +29,7 @@
       "image_field": "image",
       "caption_field": "tags",
       "caption_tag_join": " ",
+      "caption_style": "tags",
       "note": "~279k e621-tagged images. boxingscorpionbagel/e621-2024 is metadata+tars (needs cheesechaser)."
     },
     {
@@ -36,7 +39,48 @@
       "split": "train",
       "image_field": "image",
       "caption_field": "tags",
-      "note": "Gated deepghs full mirror. Do NOT use gelbooru-webp-4Mpixel (index-only, breaks export)."
+      "caption_style": "tags",
+      "note": "Gated deepghs full mirror (tar + json index, same caveat as rule34xxx). Do NOT use gelbooru-webp-4Mpixel."
+    },
+    {
+      "name": "pd12m",
+      "site": "PD12M (public-domain photos)",
+      "dataset": "Spawning/pd12m-full",
+      "split": "train",
+      "image_field": "jpg",
+      "caption_field": "txt",
+      "caption_style": "natural",
+      "note": "12.4M public-domain / CC0 images with Florence-2 captions. Realism: nature, architecture, objects. Cleanest license for commercial use."
+    },
+    {
+      "name": "text2img2m",
+      "site": "text-to-image-2M",
+      "dataset": "jackyhate/text-to-image-2M",
+      "split": "train",
+      "image_field": "jpg",
+      "caption_field": "json.prompt",
+      "caption_style": "natural",
+      "note": "2M high-quality pairs with long prompts (part synthetic). Complex compositions, prompt adherence, some typography."
+    },
+    {
+      "name": "coco",
+      "site": "COCO captions",
+      "dataset": "jxie/coco_captions",
+      "split": "train",
+      "image_field": "image",
+      "caption_field": "caption",
+      "caption_style": "natural",
+      "note": "Everyday photos: people, animals, objects in context. Several captions per image, one row each."
+    },
+    {
+      "name": "cc12m",
+      "site": "Conceptual 12M",
+      "dataset": "pixparse/cc12m-wds",
+      "split": "train",
+      "image_field": "jpg",
+      "caption_field": "txt",
+      "caption_style": "natural",
+      "note": "Web alt-text photos. Noisy captions; breadth of concepts."
     }
   ]
 }

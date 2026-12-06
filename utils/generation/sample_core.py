@@ -789,8 +789,12 @@ def inject_reference_conditioning(
     cfg: Any,
     device: Any,
     num_gen: int,
+    hidden_size: int | None = None,
 ) -> None:
-    """Blend style/moodboard refs → ``reference_tokens`` on ``model_kwargs_cond``."""
+    """Blend style/moodboard refs → ``reference_tokens`` on ``model_kwargs_cond``.
+
+    ``hidden_size`` is the DiT width the tokens are appended at; TrainConfig doesn't store it, so pass the model's.
+    """
     import torch
     from PIL import Image
 
@@ -820,7 +824,7 @@ def inject_reference_conditioning(
     if num_gen > 1:
         emb = emb.expand(num_gen, -1)
 
-    hs = int(getattr(cfg, "hidden_size", 1152))
+    hs = int(hidden_size or getattr(cfg, "hidden_size", 0) or 1152)
     ntok = max(1, int(getattr(args, "reference_tokens", 4) or 4))
     proj = ReferenceTokenProjector(clip_dim, hs, ntok).to(device)
     apt = str(getattr(args, "reference_adapter_pt", "") or "").strip()
@@ -1744,7 +1748,14 @@ def _reference_kwargs(args: Any, m: Any, cond: dict, num_gen: int) -> None:
     if not (multi or (ref_path and float(getattr(args, "reference_strength", 0.0) or 0.0) > 0)):
         return
     try:
-        inject_reference_conditioning(cond, args=args, cfg=m.cfg, device=m.device, num_gen=num_gen)
+        inject_reference_conditioning(
+            cond,
+            args=args,
+            cfg=m.cfg,
+            device=m.device,
+            num_gen=num_gen,
+            hidden_size=getattr(m.model, "hidden_size", None),
+        )
     except Exception as e:
         print(f"Reference image conditioning skipped: {e}", file=sys.stderr)
 

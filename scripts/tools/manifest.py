@@ -769,9 +769,24 @@ def _prefetch_rows(row_iter, bufsize: int):
         yield item
 
 
+def _field(row: dict[str, Any], field: str) -> Any:
+    """``row[field]``; a dotted name walks nested dicts (webdataset ``json.prompt``)."""
+    v: Any = row
+    for part in field.split("."):
+        if isinstance(v, str) and v[:1] == "{":
+            try:
+                v = json.loads(v)
+            except ValueError:
+                return None
+        if not isinstance(v, dict):
+            return None
+        v = v.get(part)
+    return v
+
+
 def _hf_caption(row: dict[str, Any], caption_field: str, tag_join: str) -> str:
     for field in (caption_field, "text", "tag_string", "tags"):
-        v = row.get(field)
+        v = _field(row, field)
         if v is None:
             continue
         cap = (
@@ -808,6 +823,7 @@ def _save_sample(
     image_field: str,
     tag_join: str,
     skip_reencode: bool = False,
+    max_side: int = 0,
 ) -> str | None:
     from data.manifest_utils import manifest_row_text
     from utils.safety.minor_guard import reasons as minor_guard_reasons
@@ -817,8 +833,14 @@ def _save_sample(
         return None
     image_val = row.get(image_field)
     ipath = img_dir / f"{stem}.{img_ext}"
-    if not (skip_reencode and _write_image_fast(image_val, ipath, img_ext)):
-        pil = _to_pil(image_val)
+    pil = _to_pil(image_val) if max_side else None
+    if pil is not None and max(pil.size) > max_side:
+        from PIL import Image
+
+        pil.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+        _prepare_for_save(pil, img_ext).save(ipath, **save_kw)
+    elif not (skip_reencode and _write_image_fast(image_val, ipath, img_ext)):
+        pil = pil or _to_pil(image_val)
         if pil is None:
             return None
         _prepare_for_save(pil, img_ext).save(ipath, **save_kw)
@@ -860,6 +882,12 @@ def _hf_export_main(argv: list[str]) -> int:
     p.add_argument("--workers", type=int, default=0, help="Parallel image writers (0=auto from SDX_HF_EXPORT_WORKERS).")
     p.add_argument("--jpeg-quality", type=int, default=0, help="JPEG quality 1-95 (0=SDX_HF_JPEG_QUALITY or 95).")
     p.add_argument("--turbo", action="store_true", help="Fast JPEG (no optimize, lower quality).")
+    p.add_argument(
+        "--max-side",
+        type=int,
+        default=int(os.environ.get("SDX_HF_MAX_SIDE", "0") or 0),
+        help="Downscale images whose longer side exceeds this (0 = keep). Saves disk and dataloader decode time.",
+    )
     args = p.parse_args(argv)
 
     turbo = args.turbo or _env_flag("SDX_HF_TURBO", "")
@@ -929,12 +957,13 @@ def _hf_export_main(argv: list[str]) -> int:
         image_field=args.image_field,
         tag_join=args.caption_tag_join,
         skip_reencode=skip_reencode,
+        max_side=max(0, int(args.max_side)),
     )
     n_written = 0
 
     def _emit(mf, line: str | None) -> None:
         nonlocal n_written
-        if not line:
+        if not line or (max_samples and n_written >= max_samples):  # screened rows don't count toward N
             return
         mf.write(line)
         n_written += 1
@@ -958,7 +987,7 @@ def _hf_export_main(argv: list[str]) -> int:
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 pending: set = set()
                 for i, row in enumerate(rows):
-                    if max_samples and i >= max_samples:
+                    if max_samples and n_written >= max_samples:
                         break
                     pending.add(ex.submit(_save_sample, dict(row), stem=f"{i:08d}", **save))
                     if len(pending) >= max_in_flight:
