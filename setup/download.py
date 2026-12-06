@@ -866,11 +866,14 @@ def _hf_datasets(args: argparse.Namespace) -> int:
 
     def run_pack(name: str) -> int:
         spec = packs[name]
-        print(f"[{name}] <- {spec['dataset']}  ->  {dest / name}")
+        print(f"[{name}] <- {spec['dataset']}  ->  {dest / name}", flush=True)
         cmd = _export_cmd(
             spec, out_dir=dest / name, max_samples=args.max_samples, image_format=args.image_format, turbo=turbo
         )
-        return subprocess.run(cmd, cwd=str(REPO_ROOT)).returncode
+        rc = subprocess.run(cmd, cwd=str(REPO_ROOT)).returncode
+        if rc < 0:  # a SIGKILL leaves no traceback; say so instead of failing silently
+            print(f"[{name}] export killed by signal {-rc} (9 = out of memory)", file=sys.stderr, flush=True)
+        return rc
 
     ok = skipped
     with ThreadPoolExecutor(max_workers=max(1, min(parallel, len(todo) or 1))) as pool:

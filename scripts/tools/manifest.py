@@ -906,7 +906,8 @@ def _hf_export_main(argv: list[str]) -> int:
     skip_reencode = _env_flag("SDX_HF_SKIP_REENCODE", "1" if turbo else "0")
     prefetch = int(os.environ.get("SDX_HF_PREFETCH", "0") or 0)
     if prefetch < 1 and turbo:
-        prefetch = max(workers * 12, 384)
+        # Rows arrive as decoded PIL images (a full-size booru post is ~30 MB in RAM): 576 queued rows OOM'd a pod.
+        prefetch = max(workers * 2, 64)
 
     img_ext = args.image_format.lower().replace("jpeg", "jpg")
     if img_ext == "jpg":
@@ -936,7 +937,11 @@ def _hf_export_main(argv: list[str]) -> int:
     if args.streaming:
         split_ds = load_dataset(*ld_args, split=args.split, streaming=True, **ld_kw)
         if args.shuffle_seed is not None:
-            split_ds = split_ds.shuffle(seed=int(args.shuffle_seed), buffer_size=10_000)
+            # The seed also shuffles shard order; the row buffer holds image bytes, so size it to the request
+            # (a 10k buffer meant downloading + holding ~20 GB of booru images before the first row).
+            want = int(args.max_samples or 0)
+            buf = min(2000, max(100, 4 * want)) if want else 2000
+            split_ds = split_ds.shuffle(seed=int(args.shuffle_seed), buffer_size=buf)
         if args.list_columns:
             row = next(iter(split_ds))
             print("Columns:", list(row.keys()) if isinstance(row, dict) else row)

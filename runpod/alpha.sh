@@ -93,9 +93,11 @@ build_data() {
     if [ ! -s "$dir/manifest.raw.jsonl" ]; then
       echo "==> [data] $pack: $want images (shuffle seed $SDX_HF_SHUFFLE_SEED, max side $SDX_HF_MAX_SIDE)"
       # --force: a manifest without manifest.raw.jsonl is a half-finished export from a crashed run.
-      if ! python setup/download.py hf-datasets --only "$pack" --max-samples "$want" --dest "$data" \
-        --image-format jpg --force >"$LOGDIR/export_${pack}.log" 2>&1; then
-        echo "    FAILED: $pack (log: $LOGDIR/export_${pack}.log) — continuing without it" >&2
+      local rc=0
+      python setup/download.py hf-datasets --only "$pack" --max-samples "$want" --dest "$data" \
+        --image-format jpg --force >"$LOGDIR/export_${pack}.log" 2>&1 || rc=$?
+      if [ "$rc" -ne 0 ]; then
+        echo "    FAILED (exit $rc; 137 = out of memory): $pack (log: $LOGDIR/export_${pack}.log) — continuing without it" >&2
         continue
       fi
       if [ ! -s "$dir/manifest.jsonl" ]; then
